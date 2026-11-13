@@ -9,8 +9,8 @@ Every element is compared in one of four modes:
     Glyphs are never compared. The string, background color, ink color and
     line count are compared instead. Used for text and labelled controls.
 ``frame``
-    Only size and position are compared. Used for OS-native controls whose
-    look is owned by the platform (switches, pickers, ...).
+    Only position is compared. Used for OS-native controls whose look and
+    intrinsic size are owned by the platform (switches, pickers, ...).
 ``ignore``
     Nothing is compared and the area is masked out (keyboards, alerts).
 
@@ -59,6 +59,8 @@ class Tolerance:
     """Allowed width/height difference, in dp/pt."""
     text_width_ratio: float = 0.15
     """Allowed relative width difference for text, since fonts differ in advance width."""
+    text_position: float = 4.0
+    """Allowed position difference for text, since fonts differ in ascent and line height."""
     color_delta_e: float = 5.0
     """Per-pixel CIELAB ΔE above which a pixel counts as different."""
     pixel_mismatch_ratio: float = 0.02

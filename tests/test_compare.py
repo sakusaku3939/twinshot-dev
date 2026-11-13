@@ -100,3 +100,31 @@ def test_unknown_config_keys_are_rejected(tmp_path):
     path.write_text("[tolerance]\nnope = 1\n")
     with pytest.raises(ValueError):
         Config.load(path)
+
+
+def test_touch_target_padding_is_not_a_size_difference(tmp_path):
+    # Compose reports clickable elements with their 48dp touch target; the
+    # drawn bounds are what must match.
+    a = render(Screen(), tmp_path / "base")
+    b = render(Screen().but(platform="ios"), tmp_path / "target")
+    card = next(c for c in a.root.children if c.id == "card")
+    card.frame = Rect(card.frame.x, card.frame.y - 2, card.frame.w, card.frame.h + 4)
+    result = compare(a, b, Config())
+    assert result.passed, result.findings
+
+
+def test_content_offset_from_platform_chrome_is_absorbed(tmp_path):
+    # A taller status bar / safe area pushes all content down uniformly.
+    shifted = Screen(card=(16, 48, 168, 80), title_at=(16, 148), icon=(16, 198, 40, 40), switch_at=(140, 204))
+    result = run(tmp_path, Screen(), shifted)
+    assert result.passed, result.findings
+
+
+def test_mode_follows_the_base_when_platforms_expose_an_element_differently(tmp_path):
+    # iOS merges a button's label into the button; Android exposes a separate
+    # text child. The pair must still be pixel-compared like the base says.
+    a = render(Screen(), tmp_path / "base")
+    b = render(Screen(card_color="#007AFF").but(platform="ios"), tmp_path / "target")
+    next(c for c in b.root.children if c.id == "card").text = "Card"
+    result = compare(a, b, Config())
+    assert ("card", "pixels") in checks(result)

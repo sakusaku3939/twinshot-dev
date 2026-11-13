@@ -72,11 +72,18 @@ def _rect(bounds: str, scale: float) -> Rect:
 
 def _node(element: ET.Element, scale: float) -> Node:
     resource_id = element.get("resource-id") or ""
-    if ":id/" in resource_id:
+    if resource_id.startswith("android:id/"):
+        # Framework containers (android:id/content, ...) are not app elements.
+        resource_id = ""
+    elif ":id/" in resource_id:
         resource_id = resource_id.split(":id/", 1)[1]
     class_name = element.get("class") or ""
+    kind = kind_for(class_name)
+    if kind in ("container", "other") and element.get("checkable") == "true":
+        # Compose toggles (Switch, Checkbox) report a generic View class.
+        kind = "switch"
     return Node(
-        kind=kind_for(class_name),
+        kind=kind,
         frame=_rect(element.get("bounds", "[0,0][0,0]"), scale),
         id=resource_id or None,
         native_class=class_name or None,

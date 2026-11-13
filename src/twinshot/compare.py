@@ -25,6 +25,9 @@ COMPARED, EXCLUDED_TEXT, EXCLUDED_NATIVE, EXCLUDED_IGNORED = 0, 1, 2, 3
 INK_DELTA_E = 20.0
 """ΔE from the background above which a pixel counts as text ink."""
 
+DRAWN_DELTA_E = 2.0
+"""ΔE from the surrounding color above which a pixel counts as drawn by an element."""
+
 
 @dataclass
 class Element:
@@ -33,6 +36,12 @@ class Element:
     mode: str
     parent: Element | None
     index: int
+    visual: Rect | None = None
+    """Drawn bounds, when they are tighter than the accessibility frame."""
+
+    @property
+    def frame(self) -> Rect:
+        return self.visual or self.node.frame
 
 
 @dataclass
@@ -106,7 +115,14 @@ def bounds(rect: Rect, shape: tuple[int, int]) -> tuple[int, int, int, int]:
     return x0, y0, x1, y1
 
 
-def prepare(capture: Capture, config: Config) -> Side:
+def prepare(capture: Capture, config: Config, modes: dict[str, str] | None = None) -> Side:
+    """Paint the ownership and exclusion maps of one capture.
+
+    ``modes`` forces the mode of elements by key, so that both sides of a
+    matched pair are judged the same way even when the platforms expose the
+    element differently (e.g. a button with a merged label on one side and a
+    separate text child on the other).
+    """
     rgb, lab = load_screenshot(capture.screenshot, capture.size)
     shape = lab.shape[:2]
     owner = np.full(shape, -1, dtype=np.int32)
@@ -127,6 +143,8 @@ def prepare(capture: Capture, config: Config) -> Side:
                 seen[node.id] += 1
                 key = node.id if seen[node.id] == 1 else f"{node.id}#{seen[node.id]}"
             mode = mode_for(node, config)
+            if key is not None and modes and key in modes:
+                mode = modes[key]
         if mode == "ignore":
             paint(reason, node.frame, EXCLUDED_IGNORED)
             return
@@ -148,12 +166,48 @@ def prepare(capture: Capture, config: Config) -> Side:
     visit(capture.root, None, root=True)
     for rect in capture.system_rects:
         paint(reason, rect, EXCLUDED_IGNORED)
+    for element in elements.values():
+        if element.key != ROOT_ID and element.mode != "frame" and element.node.kind != "text":
+            element.visual = visual_bounds(lab, element.node.frame)
     return Side(capture, rgb, lab, owner, reason, elements)
+
+
+def visual_bounds(lab: np.ndarray, rect: Rect) -> Rect | None:
+    """Bounds of what is drawn inside ``rect``, if tighter than ``rect``.
+
+    Accessibility frames include touch-target padding (Compose expands
+    clickable elements to 48dp) that is not drawn. Pixels that differ from
+    the color just outside the frame are what the element actually draws.
+    """
+    shape = lab.shape[:2]
+    x0, y0, x1, y1 = bounds(rect, shape)
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        return None
+    ring = []
+    if y0 > 0:
+        ring.append(lab[y0 - 1, x0:x1])
+    if y1 < shape[0]:
+        ring.append(lab[y1, x0:x1])
+    if x0 > 0:
+        ring.append(lab[y0:y1, x0 - 1])
+    if x1 < shape[1]:
+        ring.append(lab[y0:y1, x1])
+    if not ring:
+        return None
+    surround = np.median(np.concatenate(ring), axis=0)
+    drawn = delta_e(lab[y0:y1, x0:x1], surround) > DRAWN_DELTA_E
+    if not drawn.any():
+        return None
+    ys, xs = np.nonzero(drawn)
+    tight = (x0 + xs.min(), y0 + ys.min(), x0 + xs.max() + 1, y0 + ys.max() + 1)
+    if tight == (x0, y0, x1, y1):
+        return None
+    return Rect(float(tight[0]), float(tight[1]), float(tight[2] - tight[0]), float(tight[3] - tight[1]))
 
 
 def compare(base_capture: Capture, target_capture: Capture, config: Config) -> Result:
     base = prepare(base_capture, config)
-    target = prepare(target_capture, config)
+    target = prepare(target_capture, config, {key: e.mode for key, e in base.elements.items()})
     # System areas of either side are masked on both sides.
     for side, other in ((base, target_capture), (target, base_capture)):
         for rect in other.system_rects:
@@ -167,6 +221,7 @@ def compare(base_capture: Capture, target_capture: Capture, config: Config) -> R
     shifts: dict[str, tuple[int, int]] = {}
     matched = 0
 
+    shifts[ROOT_ID] = _root_anchor(base, target)
     for key, a in base.elements.items():
         b = target.elements.get(key)
         if b is None:
@@ -190,6 +245,25 @@ def compare(base_capture: Capture, target_capture: Capture, config: Config) -> R
     return Result(base, target, findings, compared, diff, matched)
 
 
+def _root_anchor(base: Side, target: Side) -> tuple[int, int]:
+    """Offset between the two screens' content, from the top-level elements.
+
+    The root spans the whole screen, but content starts below platform
+    chrome whose height differs (status bar, safe area). The median offset of
+    the top-level elements aligns the content; each element is then judged by
+    how far it deviates from that.
+    """
+    offsets = []
+    for key, a in base.elements.items():
+        b = target.elements.get(key)
+        if a.parent is not None and a.parent.key == ROOT_ID and b is not None:
+            offsets.append((b.frame.x - a.frame.x, b.frame.y - a.frame.y))
+    if not offsets:
+        return (0, 0)
+    dx, dy = np.median(np.array(offsets), axis=0)
+    return (round(float(dx)), round(float(dy)))
+
+
 def _describe(element: Element) -> dict:
     out = {"kind": element.node.kind, "frame": element.node.frame.to_list()}
     if element.node.text:
@@ -199,12 +273,16 @@ def _describe(element: Element) -> dict:
 
 def _check_geometry(a: Element, b: Element, shifts: dict[str, tuple[int, int]], tol: Tolerance) -> list[Finding]:
     findings = []
-    fa, fb = a.node.frame, b.node.frame
-    width_tol = tol.size
-    if a.mode == "text":
-        width_tol = max(tol.size, tol.text_width_ratio * fa.w)
+    fa, fb = a.frame, b.frame
+    is_text = a.node.kind == "text"
     dw, dh = fb.w - fa.w, fb.h - fa.h
-    if abs(dw) > width_tol or abs(dh) > tol.size:
+    if is_text:
+        # Font metrics decide a text's box: width gets a relative tolerance
+        # and height is covered by the line-count check.
+        size_differs = abs(dw) > max(tol.size, tol.text_width_ratio * fa.w)
+    else:
+        size_differs = abs(dw) > tol.size or abs(dh) > tol.size
+    if size_differs and a.mode != "frame":
         findings.append(
             Finding(
                 a.key,
@@ -216,13 +294,14 @@ def _check_geometry(a: Element, b: Element, shifts: dict[str, tuple[int, int]], 
 
     # Position relative to the parent, measured on whichever edge (start,
     # center, end) agrees best, so a size difference is not reported twice.
-    pa = a.parent.node.frame if a.parent else Rect(0, 0, 0, 0)
-    pb = b.parent.node.frame if b.parent else Rect(0, 0, 0, 0)
+    pa = a.parent.frame if a.parent else Rect(0, 0, 0, 0)
+    pb = b.parent.frame if b.parent else Rect(0, 0, 0, 0)
     own = shifts.get(a.key, (0, 0))
     par = shifts.get(a.parent.key, (0, 0)) if a.parent else (0, 0)
     dx = _aligned_delta(fa.x - pa.x, fa.w, fb.x - pb.x + own[0] - par[0], fb.w)
     dy = _aligned_delta(fa.y - pa.y, fa.h, fb.y - pb.y + own[1] - par[1], fb.h)
-    if abs(dx) > tol.position or abs(dy) > tol.position:
+    limit = tol.text_position if is_text else tol.position
+    if abs(dx) > limit or abs(dy) > limit:
         parent = a.parent.key if a.parent else "screen"
         findings.append(
             Finding(
@@ -263,8 +342,8 @@ def _check_pixels(
     diff: np.ndarray,
     tol: Tolerance,
 ) -> list[Finding]:
-    ax0, ay0, ax1, ay1 = bounds(a.node.frame, base.shape)
-    bx0, by0, bx1, by1 = bounds(b.node.frame, target.shape)
+    ax0, ay0, ax1, ay1 = bounds(a.frame, base.shape)
+    bx0, by0, bx1, by1 = bounds(b.frame, target.shape)
     width, height = min(ax1 - ax0, bx1 - bx0), min(ay1 - ay0, by1 - by0)
     if width <= 2 * tol.edge or height <= 2 * tol.edge:
         return []
@@ -302,15 +381,17 @@ def _check_pixels(
         return []
     lab_a = base.lab[ay0 : ay0 + height, ax0 : ax0 + width]
 
-    r = tol.search_radius
+    cx, cy = shifts.get(a.key, (0, 0))
+    r = tol.search_radius + max(abs(cx), abs(cy)) + 1
     pad = ((r, r), (r, r))
     owner_b = np.pad(target.owner, pad, constant_values=-1)
     reason_b = np.pad(target.reason, pad, constant_values=EXCLUDED_IGNORED)
     lab_b_full = np.pad(target.lab, (*pad, (0, 0)), mode="edge")
 
     best = None
-    for dy in range(-r, r + 1):
-        for dx in range(-r, r + 1):
+    radius = tol.search_radius
+    for dy in range(cy - radius, cy + radius + 1):
+        for dx in range(cx - radius, cx + radius + 1):
             y0, x0 = by0 + dy + r, bx0 + dx + r
             sl = (slice(y0, y0 + height), slice(x0, x0 + width))
             valid = mask_a & (owner_b[sl] == b.index) & (reason_b[sl] == COMPARED)
@@ -320,13 +401,30 @@ def _check_pixels(
             distances = delta_e(lab_a, lab_b_full[sl])
             bad = (distances > tol.color_delta_e) & valid
             ratio = bad.sum() / count
-            score = (ratio, float(distances[valid].mean()), abs(dx) + abs(dy))
+            score = (ratio, float(distances[valid].mean()), abs(dx - cx) + abs(dy - cy))
             if best is None or score < best[0]:
                 best = (score, dx, dy, valid, bad)
     if best is None:
         return []
-    (ratio, mean_de, _), dx, dy, valid, bad = best
-    shifts[a.key] = (dx, dy)
+    (_, mean_de, _), dx, dy, valid, _ = best
+    # Anti-aliasing tolerance: a pixel only counts as different when no
+    # pixel in its 3x3 neighborhood on the other side matches it, and on
+    # edges (high local contrast) partial coverage may shift its color by up
+    # to half the contrast.
+    y0, x0 = by0 + dy + r, bx0 + dx + r
+    nearest = np.full((height, width), np.inf)
+    contrast = np.zeros((height, width))
+    lab_a_pad = np.pad(lab_a, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    for ny in (-1, 0, 1):
+        for nx in (-1, 0, 1):
+            window = lab_b_full[y0 + ny : y0 + ny + height, x0 + nx : x0 + nx + width]
+            nearest = np.minimum(nearest, delta_e(lab_a, window))
+            neighbor = lab_a_pad[1 + ny : 1 + ny + height, 1 + nx : 1 + nx + width]
+            contrast = np.maximum(contrast, delta_e(lab_a, neighbor))
+    bad = (nearest > np.maximum(tol.color_delta_e, contrast / 2)) & valid
+    ratio = bad.sum() / valid.sum()
+    if a.key != ROOT_ID:
+        shifts[a.key] = (dx, dy)
     compared[ay0 : ay0 + height, ax0 : ax0 + width] |= valid
     ty0, tx0 = by0 + dy, bx0 + dx
     _paste(diff, bad, tx0, ty0)
@@ -366,13 +464,19 @@ class TextStyle:
     lines: int
 
 
-def measure_text(side: Side, rect: Rect) -> TextStyle | None:
+def measure_text(side: Side, rect: Rect, control: bool = False) -> TextStyle | None:
     """Estimate background color, ink color and line count of a text region.
 
     Works on the full-resolution screenshot so that glyph strokes contain
     solid pixels. Line count comes from runs of ink rows and is an estimate.
+    For labelled controls the left and right ends are skipped by half the
+    height, the largest possible corner radius, so rounded corners do not
+    read as ink.
     """
     scale = side.capture.scale
+    if control:
+        inset = min(rect.h / 2, rect.w / 4)
+        rect = Rect(rect.x + inset, rect.y, rect.w - 2 * inset, rect.h)
     full = Rect(rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale)
     x0, y0, x1, y1 = bounds(full, side.rgb.shape[:2])
     if x1 - x0 < 3 or y1 - y0 < 3:
@@ -413,7 +517,8 @@ def _check_text(base: Side, target: Side, a: Element, b: Element, tol: Tolerance
         findings.append(
             Finding(a.key, "text", f"{a.key} reads {text_b!r} instead of {text_a!r}", {"base": text_a, "target": text_b})
         )
-    style_a, style_b = measure_text(base, a.node.frame), measure_text(target, b.node.frame)
+    control = a.node.kind != "text"
+    style_a, style_b = measure_text(base, a.frame, control), measure_text(target, b.frame, control)
     if style_a is None or style_b is None:
         return findings
     bg = float(delta_e(style_a.background, style_b.background))
