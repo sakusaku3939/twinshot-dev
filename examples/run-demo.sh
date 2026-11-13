@@ -35,13 +35,12 @@ for variant in profile profile-mutated; do
     uv run --project .. twinshot capture android --out "$OUT/android/$variant"
 done
 
-status=0
 for pair in android/profile:ios/profile android/profile:ios/profile-mutated \
             ios/profile:android/profile ios/profile:android/profile-mutated; do
     base=${pair%%:*}
     target=${pair##*:}
     echo "== $base -> $target"
     uv run --project .. twinshot compare "$OUT/$base" "$OUT/$target" \
-        --out "$OUT/report/$(echo "$pair" | tr '/:' '_-')" || status=$?
+        --out "$OUT/report/$(echo "$pair" | tr '/:' '_-')" || true
 done
 exit 0
