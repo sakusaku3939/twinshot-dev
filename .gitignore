@@ -1,0 +1,17 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+dist/
+build/
+twinshot-out/
+.DS_Store
+# Android
+.gradle/
+local.properties
+examples/android/app/build/
+examples/android/build/
+# iOS
+examples/ios/*.xcodeproj/
+examples/ios/DerivedData/
+xcuserdata/
