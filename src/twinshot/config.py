@@ -1,0 +1,100 @@
+"""Comparison rules and tolerances.
+
+Every element is compared in one of four modes:
+
+``pixel``
+    The element's own pixels (minus excluded descendants) are compared after
+    aligning the two regions.
+``text``
+    Glyphs are never compared. The string, background color, ink color and
+    line count are compared instead. Used for text and labelled controls.
+``frame``
+    Only size and position are compared. Used for OS-native controls whose
+    look is owned by the platform (switches, pickers, ...).
+``ignore``
+    Nothing is compared and the area is masked out (keyboards, alerts).
+
+The mode of an element comes from its kind. Users override it per kind or
+per element id in ``twinshot.toml``.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .model import KINDS
+
+MODES = ("pixel", "text", "frame", "ignore")
+
+DEFAULT_KIND_MODES: dict[str, str] = {
+    "container": "pixel",
+    "image": "pixel",
+    "button": "pixel",
+    "scroll": "pixel",
+    "toolbar": "pixel",
+    "other": "pixel",
+    "text": "text",
+    "switch": "frame",
+    "checkbox": "frame",
+    "radio": "frame",
+    "slider": "frame",
+    "progress": "frame",
+    "picker": "frame",
+    "textfield": "frame",
+    "navbar": "frame",
+    "tabbar": "frame",
+    "webview": "frame",
+    "keyboard": "ignore",
+    "alert": "ignore",
+}
+
+
+@dataclass
+class Tolerance:
+    position: float = 2.0
+    """Allowed position difference relative to the parent, in dp/pt."""
+    size: float = 2.0
+    """Allowed width/height difference, in dp/pt."""
+    text_width_ratio: float = 0.15
+    """Allowed relative width difference for text, since fonts differ in advance width."""
+    color_delta_e: float = 5.0
+    """Per-pixel CIELAB ΔE above which a pixel counts as different."""
+    pixel_mismatch_ratio: float = 0.02
+    """Fraction of differing pixels above which a region fails."""
+    search_radius: int = 4
+    """Alignment search radius, in dp/pt."""
+    edge: int = 1
+    """Pixels along region borders to skip (anti-aliasing), in dp/pt."""
+
+
+@dataclass
+class Config:
+    tolerance: Tolerance = field(default_factory=Tolerance)
+    kind_modes: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_KIND_MODES))
+    id_modes: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    def load(cls, path: Path | None) -> Config:
+        config = cls()
+        if path is None:
+            return config
+        data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
+        for key, value in data.get("tolerance", {}).items():
+            if not hasattr(config.tolerance, key):
+                raise ValueError(f"{path}: unknown tolerance {key!r}")
+            setattr(config.tolerance, key, type(getattr(config.tolerance, key))(value))
+        for kind, mode in data.get("kinds", {}).items():
+            if kind not in KINDS:
+                raise ValueError(f"{path}: unknown kind {kind!r}")
+            config.kind_modes[kind] = _check_mode(path, mode)
+        for element_id, mode in data.get("ids", {}).items():
+            config.id_modes[element_id] = _check_mode(path, mode)
+        return config
+
+
+def _check_mode(path: Path, mode: str) -> str:
+    if mode not in MODES:
+        raise ValueError(f"{path}: unknown mode {mode!r}, expected one of {MODES}")
+    return mode

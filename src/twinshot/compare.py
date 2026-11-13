@@ -1,0 +1,449 @@
+"""Region-decomposed visual comparison.
+
+The screen is split along the element tree: every logical pixel belongs to the
+deepest *identified* element covering it (elements without an id fold into
+their nearest identified ancestor). Each matched pair of elements is then
+aligned on its own and compared, so a font-induced height change in one text
+shows up as one finding instead of shifting every pixel below it.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .config import Config, Tolerance
+from .imaging import delta_e, lab_to_hex, load_screenshot, rgb8_to_lab
+from .model import ROOT_ID, Capture, Node, Rect
+
+# Exclusion reasons painted into the per-pixel reason map.
+COMPARED, EXCLUDED_TEXT, EXCLUDED_NATIVE, EXCLUDED_IGNORED = 0, 1, 2, 3
+
+INK_DELTA_E = 20.0
+"""ΔE from the background above which a pixel counts as text ink."""
+
+
+@dataclass
+class Element:
+    key: str
+    node: Node
+    mode: str
+    parent: Element | None
+    index: int
+
+
+@dataclass
+class Side:
+    capture: Capture
+    rgb: np.ndarray
+    lab: np.ndarray
+    owner: np.ndarray
+    reason: np.ndarray
+    elements: dict[str, Element]
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        return self.lab.shape[0], self.lab.shape[1]
+
+
+@dataclass
+class Finding:
+    element: str
+    check: str
+    message: str
+    details: dict = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {"element": self.element, "check": self.check, "message": self.message, **self.details}
+
+
+@dataclass
+class Result:
+    base: Side
+    target: Side
+    findings: list[Finding]
+    compared: np.ndarray
+    """Base-space mask of logical pixels that were actually pixel-compared."""
+    diff: np.ndarray
+    """Target-space mask of logical pixels that differ."""
+    matched: int
+
+    @property
+    def passed(self) -> bool:
+        return not self.findings
+
+    def coverage(self) -> dict[str, float]:
+        total = float(self.base.reason.size)
+        reason = self.base.reason
+        return {
+            "compared": round(float(self.compared.sum()) / total, 4),
+            "text": round(float((reason == EXCLUDED_TEXT).sum()) / total, 4),
+            "native": round(float((reason == EXCLUDED_NATIVE).sum()) / total, 4),
+            "ignored": round(float((reason == EXCLUDED_IGNORED).sum()) / total, 4),
+        }
+
+
+def mode_for(node: Node, config: Config) -> str:
+    if node.id and node.id in config.id_modes:
+        return config.id_modes[node.id]
+    mode = config.kind_modes[node.kind]
+    if mode == "pixel" and node.text and not node.children:
+        # A labelled leaf (e.g. a button whose title is merged into it):
+        # comparing its pixels would compare glyphs.
+        return "text"
+    return mode
+
+
+def bounds(rect: Rect, shape: tuple[int, int]) -> tuple[int, int, int, int]:
+    height, width = shape
+    x0 = min(max(round(rect.x), 0), width)
+    y0 = min(max(round(rect.y), 0), height)
+    x1 = min(max(round(rect.x + rect.w), x0), width)
+    y1 = min(max(round(rect.y + rect.h), y0), height)
+    return x0, y0, x1, y1
+
+
+def prepare(capture: Capture, config: Config) -> Side:
+    rgb, lab = load_screenshot(capture.screenshot, capture.size)
+    shape = lab.shape[:2]
+    owner = np.full(shape, -1, dtype=np.int32)
+    reason = np.full(shape, EXCLUDED_IGNORED, dtype=np.uint8)
+    elements: dict[str, Element] = {}
+    seen: Counter[str] = Counter()
+
+    def paint(target: np.ndarray, rect: Rect, value: int) -> None:
+        x0, y0, x1, y1 = bounds(rect, shape)
+        target[y0:y1, x0:x1] = value
+
+    def visit(node: Node, parent: Element | None, root: bool = False) -> None:
+        if root:
+            key, mode = ROOT_ID, "pixel"
+        else:
+            key = None
+            if node.id:
+                seen[node.id] += 1
+                key = node.id if seen[node.id] == 1 else f"{node.id}#{seen[node.id]}"
+            mode = mode_for(node, config)
+        if mode == "ignore":
+            paint(reason, node.frame, EXCLUDED_IGNORED)
+            return
+        element = parent
+        if key is not None:
+            element = Element(key, node, mode, parent, len(elements))
+            elements[key] = element
+        if mode == "pixel":
+            if key is not None:
+                paint(owner, node.frame, element.index)
+                paint(reason, node.frame, COMPARED)
+        else:
+            paint(reason, node.frame, EXCLUDED_TEXT if mode == "text" else EXCLUDED_NATIVE)
+            if mode == "text":
+                return
+        for child in node.children:
+            visit(child, element)
+
+    visit(capture.root, None, root=True)
+    for rect in capture.system_rects:
+        paint(reason, rect, EXCLUDED_IGNORED)
+    return Side(capture, rgb, lab, owner, reason, elements)
+
+
+def compare(base_capture: Capture, target_capture: Capture, config: Config) -> Result:
+    base = prepare(base_capture, config)
+    target = prepare(target_capture, config)
+    # System areas of either side are masked on both sides.
+    for side, other in ((base, target_capture), (target, base_capture)):
+        for rect in other.system_rects:
+            x0, y0, x1, y1 = bounds(rect, side.shape)
+            side.reason[y0:y1, x0:x1] = EXCLUDED_IGNORED
+
+    tol = config.tolerance
+    findings: list[Finding] = []
+    compared = np.zeros(base.shape, dtype=bool)
+    diff = np.zeros(target.shape, dtype=bool)
+    shifts: dict[str, tuple[int, int]] = {}
+    matched = 0
+
+    for key, a in base.elements.items():
+        b = target.elements.get(key)
+        if b is None:
+            findings.append(
+                Finding(key, "missing", f"{key} ({a.node.kind}) is not in the target", {"base": _describe(a)})
+            )
+            continue
+        matched += 1
+        if key != ROOT_ID:
+            findings.extend(_check_geometry(a, b, shifts, tol))
+        if a.mode == "pixel":
+            findings.extend(_check_pixels(base, target, a, b, shifts, compared, diff, tol))
+        elif a.mode == "text":
+            findings.extend(_check_text(base, target, a, b, tol))
+
+    for key, b in target.elements.items():
+        if key not in base.elements:
+            findings.append(
+                Finding(key, "extra", f"{key} ({b.node.kind}) is only in the target", {"target": _describe(b)})
+            )
+    return Result(base, target, findings, compared, diff, matched)
+
+
+def _describe(element: Element) -> dict:
+    out = {"kind": element.node.kind, "frame": element.node.frame.to_list()}
+    if element.node.text:
+        out["text"] = element.node.text
+    return out
+
+
+def _check_geometry(a: Element, b: Element, shifts: dict[str, tuple[int, int]], tol: Tolerance) -> list[Finding]:
+    findings = []
+    fa, fb = a.node.frame, b.node.frame
+    width_tol = tol.size
+    if a.mode == "text":
+        width_tol = max(tol.size, tol.text_width_ratio * fa.w)
+    dw, dh = fb.w - fa.w, fb.h - fa.h
+    if abs(dw) > width_tol or abs(dh) > tol.size:
+        findings.append(
+            Finding(
+                a.key,
+                "size",
+                f"{a.key} is {_signed(dw)} wider and {_signed(dh)} taller than the base",
+                {"base": fa.to_list(), "target": fb.to_list(), "delta": [round(dw, 2), round(dh, 2)]},
+            )
+        )
+
+    # Position relative to the parent, measured on whichever edge (start,
+    # center, end) agrees best, so a size difference is not reported twice.
+    pa = a.parent.node.frame if a.parent else Rect(0, 0, 0, 0)
+    pb = b.parent.node.frame if b.parent else Rect(0, 0, 0, 0)
+    own = shifts.get(a.key, (0, 0))
+    par = shifts.get(a.parent.key, (0, 0)) if a.parent else (0, 0)
+    dx = _aligned_delta(fa.x - pa.x, fa.w, fb.x - pb.x + own[0] - par[0], fb.w)
+    dy = _aligned_delta(fa.y - pa.y, fa.h, fb.y - pb.y + own[1] - par[1], fb.h)
+    if abs(dx) > tol.position or abs(dy) > tol.position:
+        parent = a.parent.key if a.parent else "screen"
+        findings.append(
+            Finding(
+                a.key,
+                "position",
+                f"{a.key} is offset by ({_signed(dx)}, {_signed(dy)}) relative to {parent}",
+                {"parent": parent, "delta": [round(dx, 2), round(dy, 2)]},
+            )
+        )
+    return findings
+
+
+def _aligned_delta(pos_a: float, size_a: float, pos_b: float, size_b: float) -> float:
+    candidates = (
+        pos_b - pos_a,
+        (pos_b + size_b / 2) - (pos_a + size_a / 2),
+        (pos_b + size_b) - (pos_a + size_a),
+    )
+    return min(candidates, key=abs)
+
+
+def _signed(value: float) -> str:
+    return f"{value:+.1f}"
+
+
+def _region_mask(side: Side, element: Element, window: tuple[int, int, int, int]) -> np.ndarray:
+    x0, y0, x1, y1 = window
+    return (side.owner[y0:y1, x0:x1] == element.index) & (side.reason[y0:y1, x0:x1] == COMPARED)
+
+
+def _check_pixels(
+    base: Side,
+    target: Side,
+    a: Element,
+    b: Element,
+    shifts: dict[str, tuple[int, int]],
+    compared: np.ndarray,
+    diff: np.ndarray,
+    tol: Tolerance,
+) -> list[Finding]:
+    ax0, ay0, ax1, ay1 = bounds(a.node.frame, base.shape)
+    bx0, by0, bx1, by1 = bounds(b.node.frame, target.shape)
+    width, height = min(ax1 - ax0, bx1 - bx0), min(ay1 - ay0, by1 - by0)
+    if width <= 2 * tol.edge or height <= 2 * tol.edge:
+        return []
+
+    size_differs = abs((ax1 - ax0) - (bx1 - bx0)) > tol.size or abs((ay1 - ay0) - (by1 - by0)) > tol.size
+    if size_differs:
+        # Regions of different size cannot be overlaid; compare their
+        # dominant colors and let the size finding carry the rest.
+        mask_a = _region_mask(base, a, (ax0, ay0, ax1, ay1))
+        mask_b = _region_mask(target, b, (bx0, by0, bx1, by1))
+        if not mask_a.any() or not mask_b.any():
+            return []
+        color_a = np.median(base.lab[ay0:ay1, ax0:ax1][mask_a], axis=0)
+        color_b = np.median(target.lab[by0:by1, bx0:bx1][mask_b], axis=0)
+        distance = float(delta_e(color_a, color_b))
+        if distance <= tol.color_delta_e:
+            return []
+        return [
+            Finding(
+                a.key,
+                "color",
+                f"{a.key} dominant color is {lab_to_hex(color_b)} instead of {lab_to_hex(color_a)}",
+                {"base": lab_to_hex(color_a), "target": lab_to_hex(color_b), "delta_e": round(distance, 1)},
+            )
+        ]
+
+    window_a = (ax0, ay0, ax0 + width, ay0 + height)
+    mask_a = _region_mask(base, a, window_a)
+    edge = tol.edge
+    if edge:
+        mask_a[:edge, :] = mask_a[-edge:, :] = False
+        mask_a[:, :edge] = mask_a[:, -edge:] = False
+    required = mask_a.sum()
+    if required == 0:
+        return []
+    lab_a = base.lab[ay0 : ay0 + height, ax0 : ax0 + width]
+
+    r = tol.search_radius
+    pad = ((r, r), (r, r))
+    owner_b = np.pad(target.owner, pad, constant_values=-1)
+    reason_b = np.pad(target.reason, pad, constant_values=EXCLUDED_IGNORED)
+    lab_b_full = np.pad(target.lab, (*pad, (0, 0)), mode="edge")
+
+    best = None
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            y0, x0 = by0 + dy + r, bx0 + dx + r
+            sl = (slice(y0, y0 + height), slice(x0, x0 + width))
+            valid = mask_a & (owner_b[sl] == b.index) & (reason_b[sl] == COMPARED)
+            count = valid.sum()
+            if count < 0.6 * required:
+                continue
+            distances = delta_e(lab_a, lab_b_full[sl])
+            bad = (distances > tol.color_delta_e) & valid
+            ratio = bad.sum() / count
+            score = (ratio, float(distances[valid].mean()), abs(dx) + abs(dy))
+            if best is None or score < best[0]:
+                best = (score, dx, dy, valid, bad)
+    if best is None:
+        return []
+    (ratio, mean_de, _), dx, dy, valid, bad = best
+    shifts[a.key] = (dx, dy)
+    compared[ay0 : ay0 + height, ax0 : ax0 + width] |= valid
+    ty0, tx0 = by0 + dy, bx0 + dx
+    _paste(diff, bad, tx0, ty0)
+
+    if ratio <= tol.pixel_mismatch_ratio:
+        return []
+    ys, xs = np.nonzero(bad)
+    region = [int(xs.min() + tx0), int(ys.min() + ty0), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)]
+    return [
+        Finding(
+            a.key,
+            "pixels",
+            f"{a.key}: {ratio:.1%} of compared pixels differ (mean ΔE {mean_de:.1f})",
+            {
+                "mismatch_ratio": round(float(ratio), 4),
+                "mean_delta_e": round(mean_de, 2),
+                "diff_region": region,
+                "alignment": [dx, dy],
+            },
+        )
+    ]
+
+
+def _paste(target: np.ndarray, mask: np.ndarray, x0: int, y0: int) -> None:
+    h, w = mask.shape
+    ys0, xs0 = max(y0, 0), max(x0, 0)
+    ys1, xs1 = min(y0 + h, target.shape[0]), min(x0 + w, target.shape[1])
+    if ys1 <= ys0 or xs1 <= xs0:
+        return
+    target[ys0:ys1, xs0:xs1] |= mask[ys0 - y0 : ys1 - y0, xs0 - x0 : xs1 - x0]
+
+
+@dataclass
+class TextStyle:
+    background: np.ndarray
+    ink: np.ndarray | None
+    lines: int
+
+
+def measure_text(side: Side, rect: Rect) -> TextStyle | None:
+    """Estimate background color, ink color and line count of a text region.
+
+    Works on the full-resolution screenshot so that glyph strokes contain
+    solid pixels. Line count comes from runs of ink rows and is an estimate.
+    """
+    scale = side.capture.scale
+    full = Rect(rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale)
+    x0, y0, x1, y1 = bounds(full, side.rgb.shape[:2])
+    if x1 - x0 < 3 or y1 - y0 < 3:
+        return None
+    lab = rgb8_to_lab(side.rgb[y0:y1, x0:x1])
+    ring = np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]])
+    background = np.median(ring, axis=0)
+    distance = delta_e(lab, background)
+    ink_mask = distance > INK_DELTA_E
+    if not ink_mask.any():
+        return TextStyle(background, None, 0)
+    strongest = distance >= np.percentile(distance[ink_mask], 75)
+    ink = np.median(lab[strongest & ink_mask], axis=0)
+
+    rows = ink_mask.any(axis=1)
+    max_gap = max(1, math.floor(1.5 * scale))
+    lines, gap, inside = 0, 0, False
+    for has_ink in rows:
+        if has_ink:
+            if not inside and (lines == 0 or gap > max_gap):
+                lines += 1
+            inside, gap = True, 0
+        else:
+            gap += 1
+            if gap > max_gap:
+                inside = False
+    return TextStyle(background, ink, lines)
+
+
+def _normalize(text: str | None) -> str:
+    return " ".join((text or "").split())
+
+
+def _check_text(base: Side, target: Side, a: Element, b: Element, tol: Tolerance) -> list[Finding]:
+    findings = []
+    text_a, text_b = _normalize(a.node.text), _normalize(b.node.text)
+    if text_a and text_b and text_a != text_b:
+        findings.append(
+            Finding(a.key, "text", f"{a.key} reads {text_b!r} instead of {text_a!r}", {"base": text_a, "target": text_b})
+        )
+    style_a, style_b = measure_text(base, a.node.frame), measure_text(target, b.node.frame)
+    if style_a is None or style_b is None:
+        return findings
+    bg = float(delta_e(style_a.background, style_b.background))
+    if bg > tol.color_delta_e:
+        findings.append(
+            Finding(
+                a.key,
+                "background",
+                f"{a.key} background is {lab_to_hex(style_b.background)} instead of {lab_to_hex(style_a.background)}",
+                {"base": lab_to_hex(style_a.background), "target": lab_to_hex(style_b.background), "delta_e": round(bg, 1)},
+            )
+        )
+    if style_a.ink is not None and style_b.ink is not None:
+        ink = float(delta_e(style_a.ink, style_b.ink))
+        if ink > tol.color_delta_e:
+            findings.append(
+                Finding(
+                    a.key,
+                    "text_color",
+                    f"{a.key} text color is {lab_to_hex(style_b.ink)} instead of {lab_to_hex(style_a.ink)}",
+                    {"base": lab_to_hex(style_a.ink), "target": lab_to_hex(style_b.ink), "delta_e": round(ink, 1)},
+                )
+            )
+    if style_a.lines != style_b.lines and style_a.lines and style_b.lines:
+        findings.append(
+            Finding(
+                a.key,
+                "text_lines",
+                f"{a.key} wraps to {style_b.lines} line(s) instead of {style_a.lines} (estimated)",
+                {"base": style_a.lines, "target": style_b.lines},
+            )
+        )
+    return findings
