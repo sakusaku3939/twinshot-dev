@@ -1,187 +1,222 @@
 from pathlib import Path
 
 import pytest
-from screens import Screen, render
+from screens import Screen, px, render
 
+from twinshot import approvals
 from twinshot.compare import compare
-from twinshot.config import Config
-from twinshot.model import Node, Rect
+from twinshot.config import Tolerance
 
 
-def run(tmp_path: Path, base: Screen, target: Screen, config: Config | None = None):
-    a = render(base, tmp_path / "base")
-    b = render(target.but(platform="ios"), tmp_path / "target")
-    return compare(a, b, config or Config())
+def pair(tmp_path: Path, base: Screen, target: Screen):
+    a = render(base, tmp_path / "a" / "screen")
+    b = render(target.but(platform="ios"), tmp_path / "b" / "screen")
+    return a, b
 
 
-def checks(result) -> set[tuple[str, str]]:
-    return {(f.element, f.check) for f in result.findings}
+def checks(result) -> set[str]:
+    return {f.check for f in result.open_findings}
 
 
-def test_identical_screens_pass(tmp_path):
-    result = run(tmp_path, Screen(), Screen())
-    assert result.passed, result.findings
-    assert result.coverage()["compared"] > 0.5
+def both_ways(tmp_path: Path, base: Screen, target: Screen):
+    a, b = pair(tmp_path, base, target)
+    return compare(a, b, Tolerance()), compare(b, a, Tolerance())
 
 
-def test_font_rendering_differences_are_not_reported(tmp_path):
-    result = run(tmp_path, Screen(), Screen(title_font_size=19))
-    assert result.passed, result.findings
+@pytest.mark.parametrize("as_mask", [False, True], ids=["text-frames", "text-mask"])
+def test_identical_screens_pass(tmp_path, as_mask):
+    screen = Screen(text_as_mask=as_mask)
+    for result in both_ways(tmp_path, screen, screen):
+        assert result.passed, result.findings
+        assert result.coverage()["compared"] > 0.8
 
 
 def test_native_control_look_is_not_reported(tmp_path):
-    result = run(tmp_path, Screen(), Screen(switch_style="cupertino"))
-    assert result.passed, result.findings
+    for result in both_ways(tmp_path, Screen(), Screen(switch_style="cupertino")):
+        assert result.passed, result.findings
 
 
-def test_system_bar_is_ignored(tmp_path):
-    result = run(tmp_path, Screen(), Screen(status_bar="#FFFFFF"))
-    assert result.passed, result.findings
+def test_fill_color_change_is_reported_with_both_colors(tmp_path):
+    for result in both_ways(tmp_path, Screen(), Screen(card_color="#007AFF")):
+        (finding,) = result.open_findings
+        assert finding.check == "pixels"
+        assert {finding.details["base_color"], finding.details["target_color"]} == {"#1A73E8", "#007AFF"}
 
 
-def test_color_change_is_reported_on_the_element(tmp_path):
-    result = run(tmp_path, Screen(), Screen(card_color="#007AFF"))
-    assert checks(result) == {("card", "pixels")}
+def test_vertically_moved_shape_is_reported_as_spacing(tmp_path):
+    base_to_target, target_to_base = both_ways(tmp_path, Screen(), Screen(icon=(16, 168, 40, 40)))
+    assert [f.details["shift"] for f in base_to_target.open_findings if f.check == "spacing"] == [8.0]
+    assert [f.details["shift"] for f in target_to_base.open_findings if f.check == "spacing"] == [-8.0]
 
 
-def test_moved_element_is_reported_once(tmp_path):
-    result = run(tmp_path, Screen(), Screen(icon=(16, 198, 40, 40)))
-    assert checks(result) == {("icon", "position")}
-    (finding,) = result.findings
-    assert finding.details["delta"] == [0, 8]
+def test_horizontally_moved_shape_is_reported_with_its_movement(tmp_path):
+    base_to_target, _ = both_ways(tmp_path, Screen(), Screen(icon=(24, 160, 40, 40)))
+    assert [f.details.get("moved") for f in base_to_target.open_findings if f.check == "pixels"] == [[8, 0]]
 
 
-def test_small_misalignment_is_absorbed_by_alignment_search(tmp_path):
-    result = run(tmp_path, Screen(), Screen(icon=(17, 191, 40, 40)))
-    assert result.passed, result.findings
+def test_taller_shape_is_reported_as_spacing(tmp_path):
+    for result in both_ways(tmp_path, Screen(), Screen(card=(16, 16, 168, 86))):
+        assert "spacing" in checks(result)
 
 
-def test_resized_element_is_reported(tmp_path):
-    result = run(tmp_path, Screen(), Screen(card=(16, 40, 168, 96)))
-    assert ("card", "size") in checks(result)
+def test_wider_shape_is_reported(tmp_path):
+    for result in both_ways(tmp_path, Screen(), Screen(card=(16, 16, 174, 80))):
+        assert "pixels" in checks(result)
 
 
-def test_text_color_and_string_are_reported(tmp_path):
-    result = run(tmp_path, Screen(), Screen(title="Hallo", title_color="#D93025"))
-    assert ("title", "text") in checks(result)
-    assert ("title", "text_color") in checks(result)
+def test_whole_content_shift_is_reported_once(tmp_path):
+    base_to_target, target_to_base = both_ways(tmp_path, Screen(), Screen(shift=(0, 8)))
+    assert [(f.check, f.details.get("shift")) for f in base_to_target.open_findings] == [("spacing", 8.0)]
+    assert [(f.check, f.details.get("shift")) for f in target_to_base.open_findings] == [("spacing", -8.0)]
 
 
-def test_missing_and_extra_elements(tmp_path):
-    extra = Node("image", Rect(100, 250, 20, 20), id="badge")
-    result = run(tmp_path, Screen(), Screen(with_icon=False, extra_nodes=[extra]))
-    assert ("icon", "missing") in checks(result)
-    assert ("badge", "extra") in checks(result)
+def test_corner_radius_change_is_reported(tmp_path):
+    for result in both_ways(tmp_path, Screen(), Screen(card_radius=0)):
+        assert "pixels" in checks(result)
 
 
-def test_unidentified_drawing_is_compared_through_the_parent(tmp_path):
-    # The icon loses its id: its pixels now belong to the root, so a color
-    # change is still caught.
-    base, target = Screen(), Screen(icon_color="#188038")
-    a = render(base, tmp_path / "base")
-    b = render(target.but(platform="ios"), tmp_path / "target")
-    for capture in (a, b):
-        for child in capture.root.children:
-            if child.id == "icon":
-                child.id = None
-    result = compare(a, b, Config())
-    assert ("__root__", "pixels") in checks(result)
+def test_thin_border_is_reported(tmp_path):
+    x, y, w, h = Screen().card
+    border = lambda d: d.rounded_rectangle(px([x, y, x + w, y + h]), radius=36, outline="#000000", width=3)
+    for result in both_ways(tmp_path, Screen(), Screen(extra=[border])):
+        assert "pixels" in checks(result)
 
 
-def test_id_override_changes_the_mode(tmp_path, tmp_path_factory):
-    config_path = tmp_path_factory.mktemp("cfg") / "twinshot.toml"
-    config_path.write_text('[ids]\ncard = "frame"\n')
-    result = run(tmp_path, Screen(), Screen(card_color="#007AFF"), Config.load(config_path))
-    assert result.passed, result.findings
+def test_thin_divider_is_reported(tmp_path):
+    divider = lambda d: d.rectangle(px([0, 240, 200, 241]), fill="#000000")
+    for result in both_ways(tmp_path, Screen(), Screen(extra=[divider])):
+        assert "pixels" in checks(result)
+
+
+def test_missing_shape_is_reported(tmp_path):
+    for result in both_ways(tmp_path, Screen(), Screen(icon=None)):
+        assert "pixels" in checks(result)
+
+
+def test_small_drawing_is_reported(tmp_path):
+    small = Screen(icon=(16, 160, 4, 4))
+    for result in both_ways(tmp_path, small, small.but(icon=None)):
+        assert "pixels" in checks(result)
+
+
+@pytest.mark.parametrize("as_mask", [False, True], ids=["text-frames", "text-mask"])
+def test_text_checks(tmp_path, as_mask):
+    base = Screen(text_as_mask=as_mask)
+    a, b = pair(tmp_path, base, base.but(title_color="#D93025"))
+    assert "text_color" in checks(compare(a, b, Tolerance()))
+    a, b = pair(tmp_path / "2", base, base.but(title_size=22))
+    assert "text_size" in checks(compare(a, b, Tolerance()))
+    a, b = pair(tmp_path / "3", base, base.but(title_at=(22, 110)))
+    assert "text_position" in checks(compare(a, b, Tolerance()))
+
+
+@pytest.mark.parametrize("as_mask", [False, True], ids=["text-frames", "text-mask"])
+def test_text_only_on_one_side_is_reported(tmp_path, as_mask):
+    base = Screen(text_as_mask=as_mask)
+    base_to_target, target_to_base = both_ways(tmp_path, base, base.but(title=""))
+    assert "text_missing" in checks(base_to_target)
+    assert "text_extra" in checks(target_to_base)
+
+
+def test_button_title_is_masked_but_shape_is_compared(tmp_path):
+    button = Screen(button_label="Follow", text_as_mask=True)
+    for result in both_ways(tmp_path, button, button):
+        assert result.passed, result.findings
+    for result in both_ways(tmp_path / "2", button, button.but(card_radius=0)):
+        assert "pixels" in checks(result)
+
+
+def test_different_canvas_is_reported(tmp_path):
+    a, b = pair(tmp_path, Screen(), Screen(size=(220, 320)))
+    assert checks(compare(a, b, Tolerance())) == {"canvas"}
 
 
 def test_unknown_config_keys_are_rejected(tmp_path):
     path = tmp_path / "twinshot.toml"
     path.write_text("[tolerance]\nnope = 1\n")
     with pytest.raises(ValueError):
-        Config.load(path)
+        Tolerance.load(path)
 
 
-def test_touch_target_padding_is_not_a_size_difference(tmp_path):
-    # Compose reports clickable elements with their 48dp touch target; the
-    # drawn bounds are what must match.
-    a = render(Screen(), tmp_path / "base")
-    b = render(Screen().but(platform="ios"), tmp_path / "target")
-    card = next(c for c in a.root.children if c.id == "card")
-    card.frame = Rect(card.frame.x, card.frame.y - 2, card.frame.w, card.frame.h + 4)
-    result = compare(a, b, Config())
-    assert result.passed, result.findings
+def test_approval_applies_until_either_side_changes(tmp_path):
+    store = tmp_path / "approvals"
+    a, b = pair(tmp_path, Screen(), Screen(card_color="#007AFF"))
+    approvals.approve(store, [compare(a, b, Tolerance())], "intended", lambda screen, finding: True)
+
+    again = compare(a, b, Tolerance())
+    assert approvals.apply(store, [again], Tolerance()) == []
+    assert again.passed
+
+    _, changed = pair(tmp_path / "2", Screen(), Screen(card_color="#34A853"))
+    changed.name = "screen"
+    later = compare(a, changed, Tolerance())
+    approvals.apply(store, [later], Tolerance())
+    assert not later.passed
+
+    fixed = compare(a, a, Tolerance())
+    stale = approvals.apply(store, [fixed], Tolerance())
+    assert fixed.passed and stale
 
 
-def test_content_offset_from_platform_chrome_is_absorbed(tmp_path):
-    # A taller status bar / safe area pushes all content down uniformly.
-    shifted = Screen(card=(16, 48, 168, 80), title_at=(16, 148), icon=(16, 198, 40, 40), switch_at=(140, 204))
-    result = run(tmp_path, Screen(), shifted)
-    assert result.passed, result.findings
+def test_approval_does_not_hide_a_new_difference_elsewhere(tmp_path):
+    store = tmp_path / "approvals"
+    a, b = pair(tmp_path, Screen(), Screen(icon_color="#188038"))
+    approvals.approve(store, [compare(a, b, Tolerance())], "intended", lambda screen, finding: True)
+
+    x, y, _, _ = Screen().card
+    dot = lambda d: d.rectangle(px([x + 120, y + 30, x + 124, y + 34]), fill="#FFFFFF")
+    _, more = pair(tmp_path / "2", Screen(), Screen(icon_color="#188038", extra=[dot]))
+    more.name = "screen"
+    result = compare(a, more, Tolerance())
+    approvals.apply(store, [result], Tolerance())
+    assert len(result.open_findings) == 1
+    assert result.open_findings[0].check == "pixels"
 
 
-def test_mode_follows_the_base_when_platforms_expose_an_element_differently(tmp_path):
-    # iOS merges a button's label into the button; Android exposes a separate
-    # text child. The pair must still be pixel-compared like the base says.
-    a = render(Screen(), tmp_path / "base")
-    b = render(Screen(card_color="#007AFF").but(platform="ios"), tmp_path / "target")
-    next(c for c in b.root.children if c.id == "card").text = "Card"
-    result = compare(a, b, Config())
-    assert ("card", "pixels") in checks(result)
-
-
-def _edit(capture, draw):
+def _stack(tmp_path: Path, name: str, gaps: list[int], columns: bool = False):
+    """Bars stacked with the given gaps (in pixels at 3x); optionally a second
+    column on the right whose bars do not move."""
     from PIL import Image, ImageDraw
 
-    image = Image.open(capture.screenshot).convert("RGB")
-    draw(ImageDraw.Draw(image))
-    image.save(capture.screenshot)
+    from twinshot.model import Capture
+
+    image = Image.new("RGB", (600, 960), "#F4F5FA")
+    draw = ImageDraw.Draw(image)
+    y = 30
+    for gap in gaps:
+        draw.rectangle([30, y, 280 if columns else 570, y + 60], fill="#1A73E8")
+        y += 60 + gap
+    if columns:
+        for i in range(len(gaps)):
+            draw.rectangle([320, 30 + i * 90, 570, 90 + i * 90], fill="#E8710A")
+    directory = tmp_path / name / "screen"
+    directory.mkdir(parents=True)
+    image.save(directory / "screenshot.png")
+    Capture("screen", "synthetic", 3, (200, 320), directory / "screenshot.png").save(directory)
+    return Capture.load(directory)
 
 
-def _px(values):
-    from screens import SCALE
-
-    return [v * SCALE for v in values]
-
-
-def both_ways(a, b):
-    return compare(a, b, Config()), compare(b, a, Config())
-
-
-def test_thin_border_is_reported_both_ways(tmp_path):
-    x, y, w, h = Screen().card
-    a = render(Screen(), tmp_path / "base")
-    b = render(Screen().but(platform="ios"), tmp_path / "target")
-    _edit(b, lambda d: d.rounded_rectangle(_px([x, y, x + w, y + h]), radius=36, outline="#000000", width=3))
-    for result in both_ways(a, b):
-        assert ("card", "pixels") in checks(result)
+@pytest.mark.parametrize("extra", [1, 3], ids=["third-dp", "one-dp"])
+def test_gradual_drift_fails_and_is_reported_once(tmp_path, extra):
+    # Every bar is followed by a little more space: each step is too small
+    # to report, but they add up down the screen.
+    a = _stack(tmp_path, "a", [30] * 9)
+    b = _stack(tmp_path, "b", [30 + extra] * 9)
+    for result, sign in ((compare(a, b, Tolerance()), 1), (compare(b, a, Tolerance()), -1)):
+        (finding,) = result.open_findings
+        assert finding.check == "spacing" and finding.details["gradual"]
+        assert finding.details["shift"] * sign > 1.0
 
 
-def test_thin_divider_outside_any_element_is_reported(tmp_path):
-    a = render(Screen(), tmp_path / "base")
-    b = render(Screen().but(platform="ios"), tmp_path / "target")
-    _edit(b, lambda d: d.rectangle(_px([0, 260, 200, 261]), fill="#000000"))
-    for result in both_ways(a, b):
-        assert ("__root__", "pixels") in checks(result)
+def test_extra_space_is_reported_once_where_it_is(tmp_path):
+    a = _stack(tmp_path, "a", [30] * 9)
+    b = _stack(tmp_path, "b", [30, 30, 30, 42, 30, 30, 30, 30, 30])
+    findings = compare(a, b, Tolerance()).open_findings
+    assert [(f.check, f.details["shift"]) for f in findings] == [("spacing", 4.0)]
+    assert 110 <= findings[0].base.y <= 130
 
 
-@pytest.mark.parametrize("labelled", [False, True])
-def test_corner_radius_change_is_reported(tmp_path, labelled):
-    x, y, w, h = Screen().card
-    a = render(Screen(), tmp_path / "base")
-    b = render(Screen().but(platform="ios"), tmp_path / "target")
-    if labelled:
-        for capture in (a, b):
-            next(c for c in capture.root.children if c.id == "card").text = "Card"
-    _edit(b, lambda d: d.rectangle(_px([x, y, x + w, y + h]), fill=Screen().card_color))
-    for result in both_ways(a, b):
-        assert ("card", "pixels") in checks(result)
-
-
-def test_small_unidentified_drawing_is_reported(tmp_path):
-    small = Screen(icon=(16, 190, 20, 20))
-    a = render(small, tmp_path / "base")
-    b = render(small.but(with_icon=False, platform="ios"), tmp_path / "target")
-    a.root.children = [c for c in a.root.children if c.id != "icon"]
-    for result in both_ways(a, b):
-        assert ("__root__", "pixels") in checks(result)
+def test_one_column_drifting_alone_is_not_hidden(tmp_path):
+    a = _stack(tmp_path, "a", [30] * 9, columns=True)
+    b = _stack(tmp_path, "b", [33] * 9, columns=True)
+    assert not compare(a, b, Tolerance()).passed

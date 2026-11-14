@@ -1,121 +1,155 @@
-import Foundation
-import XCTest
+import SwiftUI
+import UIKit
 
-/// Writes twinshot captures (`capture.json` + `screenshot.png`) from XCUITest.
+/// Renders a SwiftUI view and writes a twinshot capture. Call it from a unit
+/// test hosted in the simulator; the directory can be any host path.
 ///
-/// ```swift
-/// let app = XCUIApplication()
-/// app.launch()
-/// try Twinshot.capture(app, to: URL(fileURLWithPath: "/tmp/twinshot/ios/profile"))
-/// ```
+/// Only public API is used:
 ///
-/// UI tests on the simulator run on the host Mac, so the directory can be any
-/// host path.
+/// - **Text** is found by rendering twice: once with the test font and once
+///   with its blank twin (same metrics, no outlines). The pixels that differ
+///   are the glyphs, written to `text-mask.png`.
+/// - **Platform controls** are found in the rendered view hierarchy by UIKit
+///   class (`UISwitch`, `UISlider`, ...), which SwiftUI uses to draw them.
+@MainActor
 public enum Twinshot {
-    public static let schema = "twinshot/capture@1"
+    public static let schema = "twinshot/capture@3"
 
-    @discardableResult
-    public static func capture(_ app: XCUIApplication, to directory: URL) throws -> URL {
+    /// Renderings taller or wider than this many pixels come out blank
+    /// (3200pt at 3x did, 2600pt did not), so they are refused.
+    public nonisolated static let maxPixels: CGFloat = 8192
+
+    public enum CaptureError: Error, CustomStringConvertible {
+        case tooLarge(CGSize, CGFloat)
+        case renderFailed
+
+        public var description: String {
+            switch self {
+            case let .tooLarge(size, scale):
+                return "\(Int(size.width))x\(Int(size.height))pt at \(Int(scale))x exceeds \(Int(Twinshot.maxPixels)) pixels; split the screen"
+            case .renderFailed:
+                return "rendering produced no image"
+            }
+        }
+    }
+
+    /// - Parameter content: builds the screen; `showText` is true for the
+    ///   test font and false for its blank twin.
+    public static func capture<Content: View>(
+        size: CGSize,
+        scale: CGFloat = 3,
+        to directory: URL,
+        @ViewBuilder content: (_ showText: Bool) -> Content
+    ) throws {
+        guard max(size.width, size.height) * scale <= maxPixels else {
+            throw CaptureError.tooLarge(size, scale)
+        }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        let screenshot = XCUIScreen.main.screenshot()
-        let image = screenshot.image
-        let screenshotName = "screenshot.png"
-        try screenshot.pngRepresentation.write(to: directory.appendingPathComponent(screenshotName))
+        var controls: [[String: Any]] = []
+        let image = render(content(true), size: size, scale: scale) { root in
+            collectControls(root, in: root, into: &controls)
+        }
+        let blank = render(content(false), size: size, scale: scale) { _ in }
+        guard let png = image.pngData(), let mask = textMask(image, blank)?.pngData() else {
+            throw CaptureError.renderFailed
+        }
+        try png.write(to: directory.appendingPathComponent("screenshot.png"))
+        try mask.write(to: directory.appendingPathComponent("text-mask.png"))
 
-        let snapshot = try app.snapshot()
-        let size = image.size
-        let root: [String: Any] = [
-            "kind": "container",
-            "frame": [0, 0, Double(size.width), Double(size.height)],
-            "children": [node(snapshot)],
-        ]
         let capture: [String: Any] = [
             "schema": schema,
             "platform": "ios",
-            "scale": Double(image.scale),
+            "scale": Double(scale),
             "size": [Double(size.width), Double(size.height)],
-            "screenshot": screenshotName,
-            "system_rects": systemRects(),
-            "root": root,
+            "screenshot": "screenshot.png",
+            "text_mask": "text-mask.png",
+            "elements": controls,
         ]
         let data = try JSONSerialization.data(withJSONObject: capture, options: [.prettyPrinted, .sortedKeys])
-        let url = directory.appendingPathComponent("capture.json")
-        try data.write(to: url)
-        return url
+        try data.write(to: directory.appendingPathComponent("capture.json"))
     }
 
-    /// Status bar frames, which SpringBoard owns rather than the app.
-    static func systemRects() -> [[Double]] {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        var frames: [CGRect] = []
-        for frame in springboard.statusBars.allElementsBoundByIndex.map(\.frame)
-            where !frame.isEmpty && !frames.contains(frame) {
-            frames.append(frame)
+    static func render<Content: View>(
+        _ view: Content, size: CGSize, scale: CGFloat, inspect: (UIView) -> Void
+    ) -> UIImage {
+        let host = UIHostingController(rootView: view)
+        host.safeAreaRegions = []
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = CGRect(origin: .zero, size: size)
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = true
+        format.preferredRange = .standard
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
         }
-        return frames.map(rect)
+        inspect(host.view)
+        window.isHidden = true
+        return image
     }
 
-    static func node(_ snapshot: XCUIElementSnapshot) -> [String: Any] {
-        let kind = kind(for: snapshot.elementType)
-        var out: [String: Any] = [
-            "kind": kind,
-            "class": "XCUIElementType.\(snapshot.elementType.rawValue)",
-            "frame": rect(snapshot.frame),
-        ]
-        if !snapshot.identifier.isEmpty {
-            out["id"] = snapshot.identifier
+    /// White where the two renderings differ, black elsewhere.
+    static func textMask(_ a: UIImage, _ b: UIImage) -> UIImage? {
+        guard let pixelsA = rgba(a), let pixelsB = rgba(b), pixelsA.data.count == pixelsB.data.count else { return nil }
+        let (width, height) = (pixelsA.width, pixelsA.height)
+        var mask = [UInt8](repeating: 0, count: width * height)
+        for i in 0..<(width * height) {
+            for channel in 0..<3 where abs(Int(pixelsA.data[i * 4 + channel]) - Int(pixelsB.data[i * 4 + channel])) > 2 {
+                mask[i] = 255
+                break
+            }
         }
-        if let text = text(of: snapshot, kind: kind) {
-            out["text"] = text
-        }
-        let children = snapshot.children.map(node)
-        if !children.isEmpty {
-            out["children"] = children
-        }
-        return out
+        let provider = CGDataProvider(data: Data(mask) as CFData)!
+        guard let image = CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        ) else { return nil }
+        return UIImage(cgImage: image)
     }
 
-    /// Visible text only. Labels of images and containers are accessibility
-    /// descriptions, not rendered text, so they are left out.
-    static func text(of snapshot: XCUIElementSnapshot, kind: String) -> String? {
-        let value: String
-        switch kind {
-        case "text", "button":
-            value = snapshot.label
-        case "textfield":
-            value = (snapshot.value as? String) ?? ""
-        default:
-            return nil
+    static func rgba(_ image: UIImage) -> (data: [UInt8], width: Int, height: Int)? {
+        guard let cg = image.cgImage else { return nil }
+        let (width, height) = (cg.width, cg.height)
+        var data = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = data.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
         }
-        return value.isEmpty ? nil : value
+        return drawn ? (data, width, height) : nil
     }
 
-    static func rect(_ frame: CGRect) -> [Double] {
-        [Double(frame.minX), Double(frame.minY), Double(frame.width), Double(frame.height)]
+    static func collectControls(_ view: UIView, in root: UIView, into out: inout [[String: Any]]) {
+        if !view.isHidden, let kind = kind(of: view) {
+            let frame = view.convert(view.bounds, to: root)
+            out.append(["kind": kind, "frame": [Double(frame.minX), Double(frame.minY), Double(frame.width), Double(frame.height)]])
+            return
+        }
+        for subview in view.subviews {
+            collectControls(subview, in: root, into: &out)
+        }
     }
 
-    static func kind(for type: XCUIElement.ElementType) -> String {
-        switch type {
-        case .staticText: return "text"
-        case .image, .icon: return "image"
-        case .button, .link, .menuButton: return "button"
-        case .switch, .toggle: return "switch"
-        case .checkBox: return "checkbox"
-        case .radioButton: return "radio"
-        case .slider, .stepper: return "slider"
-        case .progressIndicator, .activityIndicator: return "progress"
-        case .picker, .pickerWheel, .datePicker, .segmentedControl: return "picker"
-        case .textField, .secureTextField, .searchField, .textView: return "textfield"
-        case .navigationBar: return "navbar"
-        case .tabBar: return "tabbar"
-        case .toolbar: return "toolbar"
-        case .keyboard: return "keyboard"
-        case .alert, .sheet: return "alert"
-        case .scrollView, .table, .collectionView: return "scroll"
-        case .webView: return "webview"
-        case .application, .window, .other, .group, .cell: return "container"
-        default: return "other"
+    static func kind(of view: UIView) -> String? {
+        switch view {
+        case is UISwitch: return "switch"
+        case is UISlider, is UIStepper: return "slider"
+        case is UISegmentedControl, is UIDatePicker, is UIPickerView: return "picker"
+        case is UITextField, is UITextView, is UISearchBar: return "textfield"
+        case is UIProgressView, is UIActivityIndicatorView: return "progress"
+        default: return nil
         }
     }
 }

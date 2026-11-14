@@ -19,10 +19,10 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGNING_ALLOWED: NO
-  ProfileAppUITests:
-    type: bundle.ui-testing
+  ProfileAppTests:
+    type: bundle.unit-test
     platform: iOS
-    sources: [ProfileAppUITests]
+    sources: [ProfileAppTests]
     dependencies:
       - target: ProfileApp
       - package: TwinshotCapture
@@ -30,11 +30,13 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGNING_ALLOWED: NO
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/ProfileApp.app/ProfileApp"
+        BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:
   ProfileApp:
     build:
       targets:
         ProfileApp: all
-        ProfileAppUITests: [test]
+        ProfileAppTests: [test]
     test:
-      targets: [ProfileAppUITests]
+      targets: [ProfileAppTests]

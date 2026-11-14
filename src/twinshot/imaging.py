@@ -33,7 +33,14 @@ def load_screenshot(path: Path, size: tuple[float, float]) -> tuple[np.ndarray, 
 
 
 def rgb8_to_lab(rgb: np.ndarray) -> np.ndarray:
-    return srgb_to_lab(rgb.astype(np.float64) / 255.0)
+    """CIELAB of 8-bit sRGB. Each distinct color is converted once: rendered
+    screens have few colors, and this is the costliest step otherwise."""
+    flat = rgb.reshape(-1, 3).astype(np.uint32)
+    packed = (flat[:, 0] << 16) | (flat[:, 1] << 8) | flat[:, 2]
+    colors, index = np.unique(packed, return_inverse=True)
+    channels = np.stack([(colors >> 16) & 255, (colors >> 8) & 255, colors & 255], axis=1)
+    lab = srgb_to_lab(channels.astype(np.float64) / 255.0)
+    return lab[index.reshape(-1)].reshape(*rgb.shape[:-1], 3)
 
 
 def srgb_to_lab(rgb: np.ndarray) -> np.ndarray:

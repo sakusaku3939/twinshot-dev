@@ -13,9 +13,8 @@ struct ProfileScreen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Profile")
-                .font(.system(size: 28, weight: .bold))
+                .appFont(28, .bold)
                 .foregroundStyle(ink)
-                .accessibilityIdentifier("title")
 
             profileCard
             stats
@@ -34,24 +33,19 @@ struct ProfileScreen: View {
                 Circle()
                     .fill(accent)
                     .frame(width: 64, height: 64)
-                    .accessibilityElement()
-                    .accessibilityAddTraits(.isImage)
-                    .accessibilityIdentifier("avatar")
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Ada Lovelace")
-                        .font(.system(size: 20, weight: .semibold))
+                        .appFont(20, .semibold)
                         .foregroundStyle(ink)
-                        .accessibilityIdentifier("name")
                     Text("Writes programs for engines that do not exist yet.")
-                        .font(.system(size: 14))
+                        .appFont(14)
                         .foregroundStyle(muted)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("bio")
                 }
             }
             Button {} label: {
                 Text("Follow")
-                    .font(.system(size: 16, weight: .semibold))
+                    .appFont(16, .semibold)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)
@@ -59,13 +53,10 @@ struct ProfileScreen: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("follow_button")
         }
         .padding(16)
         .background(.white)
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("profile_card")
     }
 
     private var stats: some View {
@@ -74,27 +65,21 @@ struct ProfileScreen: View {
             stat("4.2k", "Followers")
             stat("312", "Following")
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("stats")
     }
 
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(spacing: 2) {
             Text(value)
-                .font(.system(size: 20, weight: .bold))
+                .appFont(20, .bold)
                 .foregroundStyle(ink)
-                .accessibilityIdentifier("stat_value")
             Text(label)
-                .font(.system(size: 13))
+                .appFont(13)
                 .foregroundStyle(muted)
-                .accessibilityIdentifier("stat_label")
         }
         .frame(maxWidth: .infinity)
         .frame(height: 76)
         .background(.white)
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("stat")
     }
 
     private var palette: some View {
@@ -103,13 +88,8 @@ struct ProfileScreen: View {
                 RoundedRectangle(cornerRadius: 14)
                     .fill(Color(hex: color))
                     .frame(width: 56, height: 56)
-                    .accessibilityElement()
-                    .accessibilityAddTraits(.isImage)
-                    .accessibilityIdentifier("chip")
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("palette")
     }
 
     private var chipColors: [UInt32] {
@@ -119,21 +99,17 @@ struct ProfileScreen: View {
     private var notificationsRow: some View {
         HStack {
             Text("Notifications")
-                .font(.system(size: 16))
+                .appFont(16)
                 .foregroundStyle(ink)
-                .accessibilityIdentifier("notifications_label")
             Spacer()
             Toggle("", isOn: $notifications)
                 .labelsHidden()
                 .tint(accent)
-                .accessibilityIdentifier("notifications_switch")
         }
         .padding(.horizontal, 16)
         .frame(height: 60)
         .background(.white)
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("notifications_row")
     }
 }
 

@@ -13,3 +13,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "ProfileApp"
 include(":app")
+include(":twinshot-capture")
+project(":twinshot-capture").projectDir = file("../../android/capture")
