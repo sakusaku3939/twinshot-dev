@@ -7,7 +7,11 @@ Every element is compared in one of four modes:
     aligning the two regions.
 ``text``
     Glyphs are never compared. The string, background color, ink color and
-    line count are compared instead. Used for text and labelled controls.
+    line count are compared instead. Used for text.
+
+A ``pixel`` element that shows a merged label (a button whose title is not a
+separate element) has only the drawn label area masked; its label gets the
+``text`` checks except background, which the pixel comparison covers.
 ``frame``
     Only position is compared. Used for OS-native controls whose look and
     intrinsic size are owned by the platform (switches, pickers, ...).
@@ -62,13 +66,11 @@ class Tolerance:
     text_position: float = 4.0
     """Allowed position difference for text, since fonts differ in ascent and line height."""
     color_delta_e: float = 5.0
-    """Per-pixel CIELAB ΔE above which a pixel counts as different."""
-    pixel_mismatch_ratio: float = 0.02
-    """Fraction of differing pixels above which a region fails."""
+    """CIELAB ΔE by which a pixel may fall outside the colors within 1dp/pt on the other side."""
+    min_cluster_area: float = 6.0
+    """Area of connected differing pixels at which a region fails, in dp²/pt²."""
     search_radius: int = 4
     """Alignment search radius, in dp/pt."""
-    edge: int = 1
-    """Pixels along region borders to skip (anti-aliasing), in dp/pt."""
 
 
 @dataclass

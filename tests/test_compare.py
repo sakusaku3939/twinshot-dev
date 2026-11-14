@@ -128,3 +128,60 @@ def test_mode_follows_the_base_when_platforms_expose_an_element_differently(tmp_
     next(c for c in b.root.children if c.id == "card").text = "Card"
     result = compare(a, b, Config())
     assert ("card", "pixels") in checks(result)
+
+
+def _edit(capture, draw):
+    from PIL import Image, ImageDraw
+
+    image = Image.open(capture.screenshot).convert("RGB")
+    draw(ImageDraw.Draw(image))
+    image.save(capture.screenshot)
+
+
+def _px(values):
+    from screens import SCALE
+
+    return [v * SCALE for v in values]
+
+
+def both_ways(a, b):
+    return compare(a, b, Config()), compare(b, a, Config())
+
+
+def test_thin_border_is_reported_both_ways(tmp_path):
+    x, y, w, h = Screen().card
+    a = render(Screen(), tmp_path / "base")
+    b = render(Screen().but(platform="ios"), tmp_path / "target")
+    _edit(b, lambda d: d.rounded_rectangle(_px([x, y, x + w, y + h]), radius=36, outline="#000000", width=3))
+    for result in both_ways(a, b):
+        assert ("card", "pixels") in checks(result)
+
+
+def test_thin_divider_outside_any_element_is_reported(tmp_path):
+    a = render(Screen(), tmp_path / "base")
+    b = render(Screen().but(platform="ios"), tmp_path / "target")
+    _edit(b, lambda d: d.rectangle(_px([0, 260, 200, 261]), fill="#000000"))
+    for result in both_ways(a, b):
+        assert ("__root__", "pixels") in checks(result)
+
+
+@pytest.mark.parametrize("labelled", [False, True])
+def test_corner_radius_change_is_reported(tmp_path, labelled):
+    x, y, w, h = Screen().card
+    a = render(Screen(), tmp_path / "base")
+    b = render(Screen().but(platform="ios"), tmp_path / "target")
+    if labelled:
+        for capture in (a, b):
+            next(c for c in capture.root.children if c.id == "card").text = "Card"
+    _edit(b, lambda d: d.rectangle(_px([x, y, x + w, y + h]), fill=Screen().card_color))
+    for result in both_ways(a, b):
+        assert ("card", "pixels") in checks(result)
+
+
+def test_small_unidentified_drawing_is_reported(tmp_path):
+    small = Screen(icon=(16, 190, 20, 20))
+    a = render(small, tmp_path / "base")
+    b = render(small.but(with_icon=False, platform="ios"), tmp_path / "target")
+    a.root.children = [c for c in a.root.children if c.id != "icon"]
+    for result in both_ways(a, b):
+        assert ("__root__", "pixels") in checks(result)
