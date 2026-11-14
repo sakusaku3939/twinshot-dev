@@ -15,12 +15,12 @@ agent can read the findings and fix the port in a loop.
 
 ```
 $ twinshot compare captures/android captures/ios
-FAIL: 5 finding(s), 25/25 elements matched, 75% of the screen pixel-compared (text 6%, native 1%, ignored 9%)
-  [pixels] follow_button: 98.9% of compared pixels differ (mean ΔE 8.2)
+FAIL: 5 finding(s), 25/25 elements matched, 75% of the screen pixel-compared (text 6%, native 1%, ignored 11%)
+  [pixels] follow_button: 1 differing area(s), largest 13313 dp² at [32, 220, 337, 43] (target coordinates)
   [size] stat is +2.7 wider and +0.0 taller than the base
   [size] stat#2 is +2.7 wider and +0.0 taller than the base
   [size] stat#3 is +2.7 wider and +0.0 taller than the base
-  [pixels] chip#3: 95.3% of compared pixels differ (mean ΔE 23.9)
+  [pixels] chip#3: 1 differing area(s), largest 2898 dp² at [152, 380, 55, 55] (target coordinates)
 ```
 
 > Status: prototype. The approach is validated on one sample screen in
@@ -45,12 +45,16 @@ compares **region by region** along the UI tree instead.
    | Mode | Kinds (default) | What is compared |
    |---|---|---|
    | `pixel` | container, image, button, scroll, toolbar, other | Pixels, after alignment |
-   | `text` | text, labelled buttons | String, background color, ink color, line count. Never glyphs |
+   | `text` | text | String, background color, ink color, line count. Never glyphs |
    | `frame` | switch, checkbox, radio, slider, progress, picker, textfield, navbar, tabbar, webview | Position only |
    | `ignore` | keyboard, alert, system bars | Nothing |
 
    Elements of unknown kind are compared (`pixel`), so a gap in the rules
-   shows up as a finding instead of a silent miss.
+   shows up as a finding instead of a silent miss. A button whose title is
+   merged into it (no separate text element) masks only the drawn title; its
+   shape and fill are still pixel-compared and the title gets the text checks.
+   Pixels within 1dp of anything drawn over a region (a child, a mask) are
+   left to that child, since anti-aliasing bleeds slightly past frames.
 4. **Per-region alignment.** Each matched pair is aligned on its own within a
    few dp before its pixels are compared. The offset is then reported as a
    position difference relative to the parent. A shifted element produces one
@@ -58,9 +62,15 @@ compares **region by region** along the UI tree instead.
 5. **Drawn bounds.** Accessibility frames include touch-target padding
    (Compose reports 48dp for a 44dp button). Size and position are measured on
    what is actually drawn inside the frame.
-6. **Perceptual color.** Pixels differ when their CIELAB ΔE exceeds the
-   threshold and no neighbor on the other side matches. On edges, partial
-   coverage is tolerated in proportion to local contrast.
+6. **One matching rule.** A pixel differs when its color lies outside the
+   range of colors within 1dp on the other side by more than `color_delta_e`
+   (CIELAB ΔE). Anti-aliased edge pixels are blends of their neighbors and fall
+   inside that range; an added line, a changed corner or a recolored fill does
+   not. The rule is applied in both directions, so additions and removals are
+   treated alike.
+7. **Areas, not ratios.** A region fails when a connected group of differing
+   pixels reaches `min_cluster_area` (6dp²). A 1dp divider or a missing 20dp
+   icon fails no matter how large the surrounding region is.
 
 The report states how much of the screen was pixel-compared and how much was
 masked, so a pass on a screen that is mostly text or native controls is
@@ -145,7 +155,7 @@ orange, ignored areas gray).
 | `missing` / `extra` | Element exists on one side only |
 | `size` | Drawn size differs by more than `size` (text: relative `text_width_ratio`; height via line count) |
 | `position` | Offset from the parent differs by more than `position`, on the best-agreeing edge (start, center, end) |
-| `pixels` | More than `pixel_mismatch_ratio` of the region's pixels differ |
+| `pixels` | A connected differing area of at least `min_cluster_area`; `diff_region` locates the largest |
 | `color` | Regions of different size: dominant color differs |
 | `text` | Different string |
 | `text_color` / `background` | Ink or background color of a text or label differs |
@@ -162,9 +172,8 @@ size = 2.0                  # dp/pt
 text_width_ratio = 0.15     # fonts differ in advance width
 text_position = 4.0         # fonts differ in ascent and line height
 color_delta_e = 5.0         # CIELAB ΔE per pixel
-pixel_mismatch_ratio = 0.02
+min_cluster_area = 6.0      # dp², connected differing pixels that fail a region
 search_radius = 4           # alignment search, dp/pt
-edge = 1                    # border pixels skipped per region
 
 [kinds]                     # change the mode of a whole kind
 navbar = "pixel"            # e.g. when the app bar is custom-drawn on both sides
@@ -181,6 +190,14 @@ into an `[ids]` entry.
 
 - Only elements with an id get their own findings. Unidentified elements are
   still pixel-compared, but differences are attributed to their parent.
+- Text and native controls without an id are masked but not checked: a
+  missing or reworded unidentified label passes.
+- The content offset between platforms is taken from the median offset of
+  top-level elements, so a uniform shift of the whole screen passes.
+- Text size is judged from width only (±15%): 18 → 20 passes, 18 → 22 fails.
+- A container without a fill that wraps text takes its size from the text,
+  so a long string in a wider font can report a `size` difference.
+- Screens of different logical size are not rejected.
 - Text inside a `pixel` region without its own element (e.g. drawn on a
   canvas) is compared as pixels and will differ between fonts.
 - Regions whose size differs are compared by dominant color only.

@@ -44,8 +44,8 @@ Measured on an iPhone 17 Pro simulator (iOS 27) and a Pixel 8a emulator set to
 |---|---|
 | Android → iOS | PASS, 79% of the screen pixel-compared |
 | Android → iOS (mutated) | FAIL: exactly the three differences above |
-| iOS → Android | PASS, 75% of the screen pixel-compared |
+| iOS → Android | PASS, 79% of the screen pixel-compared |
 | iOS → Android (mutated) | FAIL: exactly the three differences above |
 
-On the matching pair, the worst region differed in 0.1% of its pixels (mean
-ΔE 0.3), against a failure threshold of 2% and ΔE 5.
+On the matching pair, no pixel differs in either direction even with
+`min_cluster_area = 1`, against the default of 6dp².
