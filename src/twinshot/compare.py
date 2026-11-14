@@ -1,49 +1,82 @@
-"""Region-decomposed visual comparison.
+"""Comparison of one rendered screen across platforms, without element ids.
 
-The screen is split along the element tree: every logical pixel belongs to the
-deepest *identified* element covering it (elements without an id fold into
-their nearest identified ancestor). Each matched pair of elements is then
-aligned on its own and compared, so a font-induced height change in one text
-shows up as one finding instead of shifting every pixel below it.
+1. **Masking.** Text and platform controls come from the capture's element
+   list. Their areas are masked; text is checked separately (string, drawn
+   size, position, color, lines) and controls by position only.
+2. **Boxes.** Everything else is split into boxes from pixels: inside a
+   region, the dominant color is the background and every connected area of
+   another color is a child box (a card, a button, an avatar, ...). Boxes
+   nest a few levels deep.
+3. **Matching.** Child boxes of matched parents are paired by overlap. Each
+   pair is compared on its own: drawn size, position in its parent, fill
+   color, and its own pixels after alignment, so one shifted box produces one
+   finding instead of a cascade.
+4. **Pixels.** A pixel differs when its color lies outside the range of
+   colors within 1dp/pt on the other side by more than ``color_delta_e``,
+   checked both ways. A box fails when connected differing pixels reach
+   ``min_cluster_area``.
 """
 
 from __future__ import annotations
 
 import math
-from collections import Counter
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy import ndimage as ndi
 
-from .config import Config, Tolerance
+from .config import Tolerance
 from .imaging import delta_e, lab_to_hex, load_screenshot, rgb8_to_lab
-from .model import ROOT_ID, Capture, Node, Rect
-
-# Exclusion reasons painted into the per-pixel reason map.
-COMPARED, EXCLUDED_TEXT, EXCLUDED_NATIVE, EXCLUDED_IGNORED = 0, 1, 2, 3
-
-INK_DELTA_E = 20.0
-"""ΔE from the background above which a pixel counts as text ink."""
+from .model import NATIVE_KINDS, Capture, Rect
 
 DRAWN_DELTA_E = 2.0
-"""ΔE from the surrounding color above which a pixel counts as drawn by an element."""
+"""ΔE from a region's background above which a pixel belongs to a child box."""
+INK_DELTA_E = 20.0
+"""ΔE from a text's background above which a pixel counts as glyph ink."""
+MIN_BOX_AREA = 16
+"""Connected areas smaller than this (dp²) stay part of their parent box."""
+MAX_DEPTH = 4
+MASK_TEXT, MASK_NATIVE = 1, 2
+EIGHT = np.ones((3, 3), dtype=bool)
+
+
+@dataclass(eq=False)
+class Box:
+    path: str
+    region: np.ndarray
+    """Full-screen mask of the box, holes filled."""
+    own: np.ndarray
+    """Full-screen mask of the pixels compared for this box (not children, not masked)."""
+    bounds: tuple[int, int, int, int]
+    background: np.ndarray | None
+    parent: Box | None
+    children: list[Box] = field(default_factory=list)
+    label: str = ""
+
+    @property
+    def rect(self) -> Rect:
+        x0, y0, x1, y1 = self.bounds
+        return Rect(x0, y0, x1 - x0, y1 - y0)
+
+    def walk(self):
+        yield self
+        for child in self.children:
+            yield from child.walk()
 
 
 @dataclass
-class Element:
-    key: str
-    node: Node
-    mode: str
-    parent: Element | None
-    index: int
-    visual: Rect | None = None
-    """Drawn bounds, when they are tighter than the accessibility frame."""
-    label: Rect | None = None
-    """Drawn area of a merged label, masked from the pixel comparison."""
+class Text:
+    text: str
+    frame: Rect
+    ink: Rect | None = None
+    ink_color: np.ndarray | None = None
+    lines: int = 0
 
-    @property
-    def frame(self) -> Rect:
-        return self.visual or self.node.frame
+
+@dataclass
+class Native:
+    kind: str
+    frame: Rect
 
 
 @dataclass
@@ -51,9 +84,10 @@ class Side:
     capture: Capture
     rgb: np.ndarray
     lab: np.ndarray
-    owner: np.ndarray
-    reason: np.ndarray
-    elements: dict[str, Element]
+    mask: np.ndarray
+    texts: list[Text]
+    natives: list[Native]
+    root: Box
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -62,529 +96,214 @@ class Side:
 
 @dataclass
 class Finding:
-    element: str
     check: str
+    label: str
     message: str
+    base: Rect | None
+    target: Rect | None
     details: dict = field(default_factory=dict)
+    approved: bool = False
 
     def to_dict(self) -> dict:
-        return {"element": self.element, "check": self.check, "message": self.message, **self.details}
+        out = {"check": self.check, "label": self.label, "message": self.message}
+        if self.base is not None:
+            out["base"] = self.base.to_list()
+        if self.target is not None:
+            out["target"] = self.target.to_list()
+        out.update(self.details)
+        if self.approved:
+            out["approved"] = True
+        return out
 
 
 @dataclass
 class Result:
+    name: str
     base: Side
     target: Side
     findings: list[Finding]
     compared: np.ndarray
-    """Base-space mask of logical pixels that were actually pixel-compared."""
     diff: np.ndarray
-    """Target-space mask of logical pixels that differ."""
-    matched: int
+
+    @property
+    def open_findings(self) -> list[Finding]:
+        return [f for f in self.findings if not f.approved]
 
     @property
     def passed(self) -> bool:
-        return not self.findings
+        return not self.open_findings
 
     def coverage(self) -> dict[str, float]:
-        total = float(self.base.reason.size)
-        reason = self.base.reason
+        total = float(self.compared.size)
         return {
             "compared": round(float(self.compared.sum()) / total, 4),
-            "text": round(float((reason == EXCLUDED_TEXT).sum()) / total, 4),
-            "native": round(float((reason == EXCLUDED_NATIVE).sum()) / total, 4),
-            "ignored": round(float((reason == EXCLUDED_IGNORED).sum()) / total, 4),
+            "text": round(float((self.base.mask == MASK_TEXT).sum()) / total, 4),
+            "native": round(float((self.base.mask == MASK_NATIVE).sum()) / total, 4),
         }
 
 
-def mode_for(node: Node, config: Config) -> str:
-    if node.id and node.id in config.id_modes:
-        return config.id_modes[node.id]
-    return config.kind_modes[node.kind]
+# --------------------------------------------------------------------------
+# Preparation
 
 
-def bounds(rect: Rect, shape: tuple[int, int]) -> tuple[int, int, int, int]:
+def bounds(rect: Rect, shape: tuple[int, int], pad: int = 0) -> tuple[int, int, int, int]:
     height, width = shape
-    x0 = min(max(round(rect.x), 0), width)
-    y0 = min(max(round(rect.y), 0), height)
-    x1 = min(max(round(rect.x + rect.w), x0), width)
-    y1 = min(max(round(rect.y + rect.h), y0), height)
+    x0 = min(max(math.floor(rect.x) - pad, 0), width)
+    y0 = min(max(math.floor(rect.y) - pad, 0), height)
+    x1 = min(max(math.ceil(rect.x + rect.w) + pad, x0), width)
+    y1 = min(max(math.ceil(rect.y + rect.h) + pad, y0), height)
     return x0, y0, x1, y1
 
 
-def prepare(capture: Capture, config: Config, modes: dict[str, str] | None = None) -> Side:
-    """Paint the ownership and exclusion maps of one capture.
-
-    ``modes`` forces the mode of elements by key, so that both sides of a
-    matched pair are judged the same way even when the platforms expose the
-    element differently (e.g. a button with a merged label on one side and a
-    separate text child on the other).
-    """
+def prepare(capture: Capture) -> Side:
     rgb, lab = load_screenshot(capture.screenshot, capture.size)
-    shape = lab.shape[:2]
-    owner = np.full(shape, -1, dtype=np.int32)
-    reason = np.full(shape, EXCLUDED_IGNORED, dtype=np.uint8)
-    elements: dict[str, Element] = {}
-    seen: Counter[str] = Counter()
-
-    def paint(target: np.ndarray, rect: Rect, value: int) -> None:
-        x0, y0, x1, y1 = bounds(rect, shape)
-        target[y0:y1, x0:x1] = value
-
-    def visit(node: Node, parent: Element | None, root: bool = False) -> None:
-        if root:
-            key, mode = ROOT_ID, "pixel"
-        else:
-            key = None
-            if node.id:
-                seen[node.id] += 1
-                key = node.id if seen[node.id] == 1 else f"{node.id}#{seen[node.id]}"
-            mode = mode_for(node, config)
-            if key is not None and modes and key in modes:
-                mode = modes[key]
-        if mode == "ignore":
-            paint(reason, node.frame, EXCLUDED_IGNORED)
-            return
-        element = parent
-        if key is not None:
-            element = Element(key, node, mode, parent, len(elements))
-            elements[key] = element
-        if mode == "pixel":
-            if key is not None:
-                paint(owner, node.frame, element.index)
-                paint(reason, node.frame, COMPARED)
-                if node.text and not node.children and node.kind != "text":
-                    # A merged label (e.g. a button title): mask only its
-                    # glyphs and keep comparing the shape around them.
-                    element.label = label_bounds(lab, node.frame)
-                    if element.label is not None:
-                        paint(reason, element.label, EXCLUDED_TEXT)
-        else:
-            paint(reason, node.frame, EXCLUDED_TEXT if mode == "text" else EXCLUDED_NATIVE)
-            if mode == "text":
-                return
-        for child in node.children:
-            visit(child, element)
-
-    visit(capture.root, None, root=True)
-    for rect in capture.system_rects:
-        paint(reason, rect, EXCLUDED_IGNORED)
-    _skip_overlap_edges(owner, reason)
-    for element in elements.values():
-        if element.key != ROOT_ID and element.mode != "frame" and element.node.kind != "text":
-            element.visual = visual_bounds(lab, element.node.frame)
-    return Side(capture, rgb, lab, owner, reason, elements)
+    mask = np.zeros(lab.shape[:2], dtype=np.uint8)
+    texts: list[Text] = []
+    natives: list[Native] = []
+    for element in capture.elements:
+        if element.kind in NATIVE_KINDS:
+            x0, y0, x1, y1 = bounds(element.frame, mask.shape, pad=1)
+            mask[y0:y1, x0:x1] = MASK_NATIVE
+            natives.append(Native(element.kind, element.frame))
+            continue
+        if not element.text:
+            continue
+        frame = element.frame
+        if element.kind == "button":
+            # The title is merged into the button: mask only its glyphs and
+            # keep comparing the button's shape around them.
+            frame = label_bounds(lab, frame)
+            if frame is None:
+                continue
+        x0, y0, x1, y1 = bounds(frame, mask.shape, pad=1)
+        mask[y0:y1, x0:x1] = MASK_TEXT
+        texts.append(measure_text(rgb, capture.scale, element.text, frame))
+    texts.sort(key=lambda t: (round(t.frame.y), t.frame.x))
+    natives.sort(key=lambda n: (round(n.frame.y), n.frame.x))
+    root = segment(lab, mask != 0, np.ones(mask.shape, dtype=bool), "root", None, 0)
+    side = Side(capture, rgb, lab, mask, texts, natives, root)
+    for box in root.walk():
+        box.label = _box_label(box, texts)
+    return side
 
 
-def _skip_overlap_edges(owner: np.ndarray, reason: np.ndarray) -> None:
-    """Stop comparing a region's pixels within 1dp/pt of whatever covers it.
+def dominant(lab: np.ndarray, selection: np.ndarray) -> np.ndarray | None:
+    pixels = lab[selection]
+    if len(pixels) == 0:
+        return None
+    quantized = np.round(pixels / 2).astype(np.int32)
+    values, counts = np.unique(quantized, axis=0, return_counts=True)
+    return pixels[(quantized == values[counts.argmax()]).all(axis=1)].mean(axis=0)
 
-    Children and masked areas anti-alias a little past their frames, into
-    their parent's pixels. Those pixels belong to the child's edge, which the
-    child's own comparison (or its mask) already covers.
-    """
-    padded_owner = np.pad(owner, 1, mode="edge")
-    padded_reason = np.pad(reason, 1, mode="edge")
-    height, width = owner.shape
-    covered = np.zeros(owner.shape, dtype=bool)
-    for dy in range(3):
-        for dx in range(3):
-            n_owner = padded_owner[dy : dy + height, dx : dx + width]
-            n_reason = padded_reason[dy : dy + height, dx : dx + width]
-            covered |= (n_owner > owner) | (n_reason != COMPARED)
-    reason[covered & (reason == COMPARED)] = EXCLUDED_IGNORED
+
+def segment(lab: np.ndarray, masked: np.ndarray, region: np.ndarray, path: str, parent: Box | None, depth: int) -> Box:
+    ys, xs = np.nonzero(region)
+    box_bounds = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+    x0, y0, x1, y1 = box_bounds
+    window = (slice(y0, y1), slice(x0, x1))
+    usable = region & ~masked
+    background = dominant(lab[window], usable[window])
+    box = Box(path, region, usable, box_bounds, background, parent)
+    if background is None or depth >= MAX_DEPTH:
+        return box
+
+    # A box's own anti-aliased rim is not a child of it.
+    inner = usable[window] if parent is None else usable[window] & ndi.binary_erosion(region[window], structure=EIGHT)
+    foreground = inner & (delta_e(lab[window], background) > DRAWN_DELTA_E)
+    labels, count = ndi.label(foreground, structure=EIGHT)
+    if count == 0:
+        return box
+    total = usable[window].sum()
+    children_union = np.zeros(region.shape, dtype=bool)
+    areas = ndi.sum(foreground, labels, range(1, count + 1))
+    candidates = []
+    for index, (part, area) in enumerate(zip(ndi.find_objects(labels), areas), start=1):
+        if area < MIN_BOX_AREA or area > 0.95 * total:
+            continue
+        filled = ndi.binary_fill_holes(labels[part] == index)
+        child = np.zeros(region.shape, dtype=bool)
+        child[y0 + part[0].start : y0 + part[0].stop, x0 + part[1].start : x0 + part[1].stop] = filled
+        child &= region
+        candidates.append(child)
+    candidates.sort(key=lambda m: (int(np.nonzero(m.any(axis=1))[0][0]), int(np.nonzero(m.any(axis=0))[0][0])))
+    for number, child in enumerate(candidates, start=1):
+        box.children.append(segment(lab, masked, child, f"{path}/{number}", box, depth + 1))
+        children_union |= child
+    # Children anti-alias a little past their edge; that ring is theirs.
+    box.own = usable & ~ndi.binary_dilation(children_union, structure=EIGHT)
+    return box
+
+
+def _box_label(box: Box, texts: list[Text]) -> str:
+    if box.parent is None:
+        return "screen"
+    inside = [t for t in texts if _contains(box, t.frame.center)]
+    if inside:
+        return f'box containing "{inside[0].text}"'
+    if not texts:
+        return f"box at {box.rect.to_list()}"
+    cx, cy = box.rect.center
+    nearest = min(texts, key=lambda t: math.dist(t.frame.center, (cx, cy)))
+    return f'box near "{nearest.text}"'
+
+
+def _contains(box: Box, point: tuple[float, float]) -> bool:
+    x, y = int(point[0]), int(point[1])
+    return 0 <= y < box.region.shape[0] and 0 <= x < box.region.shape[1] and bool(box.region[y, x])
 
 
 def label_bounds(lab: np.ndarray, rect: Rect) -> Rect | None:
-    """Drawn area of a label merged into a control, grown by 1dp/pt.
+    """Drawn area of a title merged into a control.
 
-    Ink is what differs from the control's dominant color. The ends are
-    skipped by half the height, the largest possible corner radius, so
-    rounded corners do not read as ink and stay compared.
+    Ink is what differs from the control's dominant color, inside the control
+    and away from its ends (by half the height, the largest corner radius).
+    Ink touching the border is the control's own anti-aliased edge.
     """
-    frame = visual_bounds(lab, rect) or rect
-    inset = min(frame.h / 2, frame.w / 4)
-    inner = Rect(frame.x + inset, frame.y, frame.w - 2 * inset, frame.h)
+    inset = min(rect.h / 2, rect.w / 4)
+    inner = Rect(rect.x + inset, rect.y, rect.w - 2 * inset, rect.h)
     x0, y0, x1, y1 = bounds(inner, lab.shape[:2])
     if x1 <= x0 or y1 <= y0:
         return None
     region = lab[y0:y1, x0:x1]
     background = np.median(region.reshape(-1, 3), axis=0)
     ink = delta_e(region, background) > INK_DELTA_E
-    # Glyphs sit inside the control; ink touching the region's border is the
-    # control's own anti-aliased edge.
+    labels, count = ndi.label(ink, structure=EIGHT)
     h, w = ink.shape
-    glyphs = [box for _, box in _clusters(ink) if box[1] > 0 and box[3] < h and box[0] > 0 and box[2] < w]
+    glyphs = [
+        part
+        for part in ndi.find_objects(labels)
+        if part is not None and part[0].start > 0 and part[0].stop < h and part[1].start > 0 and part[1].stop < w
+    ]
     if not glyphs:
         return None
-    gx0 = min(b[0] for b in glyphs)
-    gy0 = min(b[1] for b in glyphs)
-    gx1 = max(b[2] for b in glyphs)
-    gy1 = max(b[3] for b in glyphs)
-    return Rect(float(x0 + gx0 - 1), float(y0 + gy0 - 1), float(gx1 - gx0 + 2), float(gy1 - gy0 + 2))
+    gx0 = min(p[1].start for p in glyphs)
+    gy0 = min(p[0].start for p in glyphs)
+    gx1 = max(p[1].stop for p in glyphs)
+    gy1 = max(p[0].stop for p in glyphs)
+    return Rect(float(x0 + gx0), float(y0 + gy0), float(gx1 - gx0), float(gy1 - gy0))
 
 
-def visual_bounds(lab: np.ndarray, rect: Rect) -> Rect | None:
-    """Bounds of what is drawn inside ``rect``, if tighter than ``rect``.
-
-    Accessibility frames include touch-target padding (Compose expands
-    clickable elements to 48dp) that is not drawn. Pixels that differ from
-    the color just outside the frame are what the element actually draws.
-    """
-    shape = lab.shape[:2]
-    x0, y0, x1, y1 = bounds(rect, shape)
-    if x1 - x0 < 2 or y1 - y0 < 2:
-        return None
-    ring = []
-    if y0 > 0:
-        ring.append(lab[y0 - 1, x0:x1])
-    if y1 < shape[0]:
-        ring.append(lab[y1, x0:x1])
-    if x0 > 0:
-        ring.append(lab[y0:y1, x0 - 1])
-    if x1 < shape[1]:
-        ring.append(lab[y0:y1, x1])
-    if not ring:
-        return None
-    surround = np.median(np.concatenate(ring), axis=0)
-    drawn = delta_e(lab[y0:y1, x0:x1], surround) > DRAWN_DELTA_E
-    if not drawn.any():
-        return None
-    ys, xs = np.nonzero(drawn)
-    tight = (x0 + xs.min(), y0 + ys.min(), x0 + xs.max() + 1, y0 + ys.max() + 1)
-    if tight == (x0, y0, x1, y1):
-        return None
-    return Rect(float(tight[0]), float(tight[1]), float(tight[2] - tight[0]), float(tight[3] - tight[1]))
-
-
-def compare(base_capture: Capture, target_capture: Capture, config: Config) -> Result:
-    base = prepare(base_capture, config)
-    target = prepare(target_capture, config, {key: e.mode for key, e in base.elements.items()})
-    # System areas of either side are masked on both sides.
-    for side, other in ((base, target_capture), (target, base_capture)):
-        for rect in other.system_rects:
-            x0, y0, x1, y1 = bounds(rect, side.shape)
-            side.reason[y0:y1, x0:x1] = EXCLUDED_IGNORED
-
-    tol = config.tolerance
-    findings: list[Finding] = []
-    compared = np.zeros(base.shape, dtype=bool)
-    diff = np.zeros(target.shape, dtype=bool)
-    shifts: dict[str, tuple[int, int]] = {}
-    matched = 0
-
-    shifts[ROOT_ID] = _root_anchor(base, target)
-    for key, a in base.elements.items():
-        b = target.elements.get(key)
-        if b is None:
-            findings.append(
-                Finding(key, "missing", f"{key} ({a.node.kind}) is not in the target", {"base": _describe(a)})
-            )
-            continue
-        matched += 1
-        if key != ROOT_ID:
-            findings.extend(_check_geometry(a, b, shifts, tol))
-        if a.mode == "pixel":
-            findings.extend(_check_pixels(base, target, a, b, shifts, compared, diff, tol))
-            if a.node.text or b.node.text:
-                findings.extend(_check_text(base, target, a, b, tol, background=False))
-        elif a.mode == "text":
-            findings.extend(_check_text(base, target, a, b, tol))
-
-    for key, b in target.elements.items():
-        if key not in base.elements:
-            findings.append(
-                Finding(key, "extra", f"{key} ({b.node.kind}) is only in the target", {"target": _describe(b)})
-            )
-    return Result(base, target, findings, compared, diff, matched)
-
-
-def _root_anchor(base: Side, target: Side) -> tuple[int, int]:
-    """Offset between the two screens' content, from the top-level elements.
-
-    The root spans the whole screen, but content starts below platform
-    chrome whose height differs (status bar, safe area). The median offset of
-    the top-level elements aligns the content; each element is then judged by
-    how far it deviates from that.
-    """
-    offsets = []
-    for key, a in base.elements.items():
-        b = target.elements.get(key)
-        if a.parent is not None and a.parent.key == ROOT_ID and b is not None:
-            offsets.append((b.frame.x - a.frame.x, b.frame.y - a.frame.y))
-    if not offsets:
-        return (0, 0)
-    dx, dy = np.median(np.array(offsets), axis=0)
-    return (round(float(dx)), round(float(dy)))
-
-
-def _describe(element: Element) -> dict:
-    out = {"kind": element.node.kind, "frame": element.node.frame.to_list()}
-    if element.node.text:
-        out["text"] = element.node.text
-    return out
-
-
-def _check_geometry(a: Element, b: Element, shifts: dict[str, tuple[int, int]], tol: Tolerance) -> list[Finding]:
-    findings = []
-    fa, fb = a.frame, b.frame
-    is_text = a.node.kind == "text"
-    dw, dh = fb.w - fa.w, fb.h - fa.h
-    if is_text:
-        # Font metrics decide a text's box: width gets a relative tolerance
-        # and height is covered by the line-count check.
-        size_differs = abs(dw) > max(tol.size, tol.text_width_ratio * fa.w)
-    else:
-        size_differs = abs(dw) > tol.size or abs(dh) > tol.size
-    if size_differs and a.mode != "frame":
-        findings.append(
-            Finding(
-                a.key,
-                "size",
-                f"{a.key} is {_signed(dw)} wider and {_signed(dh)} taller than the base",
-                {"base": fa.to_list(), "target": fb.to_list(), "delta": [round(dw, 2), round(dh, 2)]},
-            )
-        )
-
-    # Position relative to the parent, measured on whichever edge (start,
-    # center, end) agrees best, so a size difference is not reported twice.
-    pa = a.parent.frame if a.parent else Rect(0, 0, 0, 0)
-    pb = b.parent.frame if b.parent else Rect(0, 0, 0, 0)
-    own = shifts.get(a.key, (0, 0))
-    par = shifts.get(a.parent.key, (0, 0)) if a.parent else (0, 0)
-    dx = _aligned_delta(fa.x - pa.x, fa.w, fb.x - pb.x + own[0] - par[0], fb.w)
-    dy = _aligned_delta(fa.y - pa.y, fa.h, fb.y - pb.y + own[1] - par[1], fb.h)
-    limit = tol.text_position if is_text else tol.position
-    if abs(dx) > limit or abs(dy) > limit:
-        parent = a.parent.key if a.parent else "screen"
-        findings.append(
-            Finding(
-                a.key,
-                "position",
-                f"{a.key} is offset by ({_signed(dx)}, {_signed(dy)}) relative to {parent}",
-                {"parent": parent, "delta": [round(dx, 2), round(dy, 2)]},
-            )
-        )
-    return findings
-
-
-def _aligned_delta(pos_a: float, size_a: float, pos_b: float, size_b: float) -> float:
-    candidates = (
-        pos_b - pos_a,
-        (pos_b + size_b / 2) - (pos_a + size_a / 2),
-        (pos_b + size_b) - (pos_a + size_a),
-    )
-    return min(candidates, key=abs)
-
-
-def _signed(value: float) -> str:
-    return f"{value:+.1f}"
-
-
-def _region_mask(side: Side, element: Element, window: tuple[int, int, int, int]) -> np.ndarray:
-    x0, y0, x1, y1 = window
-    return (side.owner[y0:y1, x0:x1] == element.index) & (side.reason[y0:y1, x0:x1] == COMPARED)
-
-
-def _check_pixels(
-    base: Side,
-    target: Side,
-    a: Element,
-    b: Element,
-    shifts: dict[str, tuple[int, int]],
-    compared: np.ndarray,
-    diff: np.ndarray,
-    tol: Tolerance,
-) -> list[Finding]:
-    ax0, ay0, ax1, ay1 = bounds(a.frame, base.shape)
-    bx0, by0, bx1, by1 = bounds(b.frame, target.shape)
-    width, height = min(ax1 - ax0, bx1 - bx0), min(ay1 - ay0, by1 - by0)
-    if width <= 0 or height <= 0:
-        return []
-
-    size_differs = abs((ax1 - ax0) - (bx1 - bx0)) > tol.size or abs((ay1 - ay0) - (by1 - by0)) > tol.size
-    if size_differs:
-        # Regions of different size cannot be overlaid; compare their
-        # dominant colors and let the size finding carry the rest.
-        mask_a = _region_mask(base, a, (ax0, ay0, ax1, ay1))
-        mask_b = _region_mask(target, b, (bx0, by0, bx1, by1))
-        if not mask_a.any() or not mask_b.any():
-            return []
-        color_a = np.median(base.lab[ay0:ay1, ax0:ax1][mask_a], axis=0)
-        color_b = np.median(target.lab[by0:by1, bx0:bx1][mask_b], axis=0)
-        distance = float(delta_e(color_a, color_b))
-        if distance <= tol.color_delta_e:
-            return []
-        return [
-            Finding(
-                a.key,
-                "color",
-                f"{a.key} dominant color is {lab_to_hex(color_b)} instead of {lab_to_hex(color_a)}",
-                {"base": lab_to_hex(color_a), "target": lab_to_hex(color_b), "delta_e": round(distance, 1)},
-            )
-        ]
-
-    mask_a = _region_mask(base, a, (ax0, ay0, ax0 + width, ay0 + height))
-    required = mask_a.sum()
-    if required == 0:
-        return []
-    lab_a = base.lab[ay0 : ay0 + height, ax0 : ax0 + width]
-
-    cx, cy = shifts.get(a.key, (0, 0))
-    r = tol.search_radius + max(abs(cx), abs(cy)) + 1
-    pad = ((r, r), (r, r))
-    owner_b = np.pad(target.owner, pad, constant_values=-1)
-    reason_b = np.pad(target.reason, pad, constant_values=EXCLUDED_IGNORED)
-    lab_b_full = np.pad(target.lab, (*pad, (0, 0)), mode="edge")
-
-    best = None
-    radius = tol.search_radius
-    for dy in range(cy - radius, cy + radius + 1):
-        for dx in range(cx - radius, cx + radius + 1):
-            y0, x0 = by0 + dy + r, bx0 + dx + r
-            sl = (slice(y0, y0 + height), slice(x0, x0 + width))
-            valid = mask_a & (owner_b[sl] == b.index) & (reason_b[sl] == COMPARED)
-            count = valid.sum()
-            if count < 0.6 * required:
-                continue
-            distances = delta_e(lab_a, lab_b_full[sl])
-            ratio = ((distances > tol.color_delta_e) & valid).sum() / count
-            score = (ratio, float(distances[valid].mean()), abs(dx - cx) + abs(dy - cy))
-            if best is None or score < best[0]:
-                best = (score, dx, dy, valid)
-    if best is None:
-        return []
-    (_, mean_de, _), coarse_dx, coarse_dy, _ = best
-
-    # A pixel differs when its color lies outside the range of colors within
-    # 1dp/pt on the other side, by more than the tolerance. Anti-aliased edge
-    # pixels are blends of their neighbors and fall inside that range; a
-    # line, corner or fill that is not on the other side does not. Checked
-    # both ways, so additions and removals count alike. The coarse alignment
-    # is refined by 1dp/pt with this same rule.
-    lab_a_full = np.pad(base.lab, ((1, 1), (1, 1), (0, 0)), mode="edge")
-    neighbors_a = lab_a_full[ay0 : ay0 + height + 2, ax0 : ax0 + width + 2]
-    refined = None
-    for dy in range(coarse_dy - 1, coarse_dy + 2):
-        for dx in range(coarse_dx - 1, coarse_dx + 2):
-            if abs(dx - cx) > radius or abs(dy - cy) > radius:
-                continue
-            y0, x0 = by0 + dy + r, bx0 + dx + r
-            sl = (slice(y0, y0 + height), slice(x0, x0 + width))
-            valid = mask_a & (owner_b[sl] == b.index) & (reason_b[sl] == COMPARED)
-            if valid.sum() < 0.6 * required:
-                continue
-            lab_b = lab_b_full[sl]
-            neighbors_b = lab_b_full[y0 - 1 : y0 + height + 1, x0 - 1 : x0 + width + 1]
-            outside = np.maximum(_outside_range(lab_a, neighbors_b), _outside_range(lab_b, neighbors_a))
-            bad = (outside > tol.color_delta_e) & valid
-            score = (bad.sum(), abs(dx - cx) + abs(dy - cy))
-            if refined is None or score < refined[0]:
-                refined = (score, dx, dy, valid, bad)
-    _, dx, dy, valid, bad = refined
-    if a.key != ROOT_ID:
-        shifts[a.key] = (dx, dy)
-    compared[ay0 : ay0 + height, ax0 : ax0 + width] |= valid
-    ty0, tx0 = by0 + dy, bx0 + dx
-    _paste(diff, bad, tx0, ty0)
-
-    clusters = [c for c in _clusters(bad) if c[0] >= tol.min_cluster_area]
-    if not clusters:
-        return []
-    area, (cx0, cy0, cx1, cy1) = max(clusters)
-    region = [cx0 + tx0, cy0 + ty0, cx1 - cx0, cy1 - cy0]
-    return [
-        Finding(
-            a.key,
-            "pixels",
-            f"{a.key}: {len(clusters)} differing area(s), largest {area} dp² at {region} (target coordinates)",
-            {
-                "areas": len(clusters),
-                "largest_area": area,
-                "diff_region": region,
-                "mean_delta_e": round(mean_de, 2),
-                "alignment": [dx, dy],
-            },
-        )
-    ]
-
-
-def _outside_range(pixels: np.ndarray, neighbors: np.ndarray) -> np.ndarray:
-    """ΔE from each pixel to the box of colors in its 3x3 neighborhood.
-
-    ``neighbors`` is one pixel larger than ``pixels`` on every side.
-    """
-    height, width = pixels.shape[:2]
-    windows = [neighbors[y : y + height, x : x + width] for y in range(3) for x in range(3)]
-    low = np.minimum.reduce(windows)
-    high = np.maximum.reduce(windows)
-    return delta_e(pixels, np.clip(pixels, low, high))
-
-
-def _clusters(mask: np.ndarray) -> list[tuple[int, tuple[int, int, int, int]]]:
-    """8-connected components of ``mask`` as (area, (x0, y0, x1, y1))."""
-    remaining = set(zip(*(v.tolist() for v in np.nonzero(mask))))
-    out = []
-    while remaining:
-        stack = [remaining.pop()]
-        ys, xs = [], []
-        while stack:
-            y, x = stack.pop()
-            ys.append(y)
-            xs.append(x)
-            for ny in (y - 1, y, y + 1):
-                for nx in (x - 1, x, x + 1):
-                    if (ny, nx) in remaining:
-                        remaining.remove((ny, nx))
-                        stack.append((ny, nx))
-        out.append((len(ys), (min(xs), min(ys), max(xs) + 1, max(ys) + 1)))
-    return out
-
-
-def _paste(target: np.ndarray, mask: np.ndarray, x0: int, y0: int) -> None:
-    h, w = mask.shape
-    ys0, xs0 = max(y0, 0), max(x0, 0)
-    ys1, xs1 = min(y0 + h, target.shape[0]), min(x0 + w, target.shape[1])
-    if ys1 <= ys0 or xs1 <= xs0:
-        return
-    target[ys0:ys1, xs0:xs1] |= mask[ys0 - y0 : ys1 - y0, xs0 - x0 : xs1 - x0]
-
-
-@dataclass
-class TextStyle:
-    background: np.ndarray
-    ink: np.ndarray | None
-    lines: int
-
-
-def measure_text(side: Side, rect: Rect, control: bool = False) -> TextStyle | None:
-    """Estimate background color, ink color and line count of a text region.
-
-    Works on the full-resolution screenshot so that glyph strokes contain
-    solid pixels. Line count comes from runs of ink rows and is an estimate.
-    For labelled controls the left and right ends are skipped by half the
-    height, the largest possible corner radius, so rounded corners do not
-    read as ink.
-    """
-    scale = side.capture.scale
-    if control:
-        inset = min(rect.h / 2, rect.w / 4)
-        rect = Rect(rect.x + inset, rect.y, rect.w - 2 * inset, rect.h)
+def measure_text(rgb: np.ndarray, scale: float, text: str, rect: Rect) -> Text:
+    """Drawn glyph bounds, ink color and line count of a text, from full-resolution pixels."""
+    result = Text(text, rect)
     full = Rect(rect.x * scale, rect.y * scale, rect.w * scale, rect.h * scale)
-    x0, y0, x1, y1 = bounds(full, side.rgb.shape[:2])
+    x0, y0, x1, y1 = bounds(full, rgb.shape[:2], pad=round(scale))
     if x1 - x0 < 3 or y1 - y0 < 3:
-        return None
-    lab = rgb8_to_lab(side.rgb[y0:y1, x0:x1])
+        return result
+    lab = rgb8_to_lab(rgb[y0:y1, x0:x1])
     ring = np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]])
     background = np.median(ring, axis=0)
     distance = delta_e(lab, background)
-    ink_mask = distance > INK_DELTA_E
-    if not ink_mask.any():
-        return TextStyle(background, None, 0)
-    strongest = distance >= np.percentile(distance[ink_mask], 75)
-    ink = np.median(lab[strongest & ink_mask], axis=0)
-
-    rows = ink_mask.any(axis=1)
+    ink = distance > INK_DELTA_E
+    if not ink.any():
+        return result
+    ys, xs = np.nonzero(ink)
+    result.ink = Rect(
+        (x0 + xs.min()) / scale, (y0 + ys.min()) / scale, (xs.max() - xs.min() + 1) / scale, (ys.max() - ys.min() + 1) / scale
+    )
+    strongest = distance >= np.percentile(distance[ink], 75)
+    result.ink_color = np.median(lab[strongest & ink], axis=0)
+    rows = ink.any(axis=1)
     max_gap = max(1, math.floor(1.5 * scale))
     lines, gap, inside = 0, 0, False
     for has_ink in rows:
@@ -596,54 +315,343 @@ def measure_text(side: Side, rect: Rect, control: bool = False) -> TextStyle | N
             gap += 1
             if gap > max_gap:
                 inside = False
-    return TextStyle(background, ink, lines)
+    result.lines = lines
+    return result
 
 
-def _normalize(text: str | None) -> str:
-    return " ".join((text or "").split())
+# --------------------------------------------------------------------------
+# Comparison
 
 
-def _check_text(
-    base: Side, target: Side, a: Element, b: Element, tol: Tolerance, background: bool = True
-) -> list[Finding]:
-    findings = []
-    text_a, text_b = _normalize(a.node.text), _normalize(b.node.text)
-    if text_a and text_b and text_a != text_b:
-        findings.append(
-            Finding(a.key, "text", f"{a.key} reads {text_b!r} instead of {text_a!r}", {"base": text_a, "target": text_b})
-        )
-    control = a.node.kind != "text"
-    style_a, style_b = measure_text(base, a.frame, control), measure_text(target, b.frame, control)
-    if style_a is None or style_b is None:
-        return findings
-    bg = float(delta_e(style_a.background, style_b.background))
-    if background and bg > tol.color_delta_e:
+def compare(base_capture: Capture, target_capture: Capture, tol: Tolerance) -> Result:
+    base, target = prepare(base_capture), prepare(target_capture)
+    findings: list[Finding] = []
+    if base.shape != target.shape:
         findings.append(
             Finding(
-                a.key,
-                "background",
-                f"{a.key} background is {lab_to_hex(style_b.background)} instead of {lab_to_hex(style_a.background)}",
-                {"base": lab_to_hex(style_a.background), "target": lab_to_hex(style_b.background), "delta_e": round(bg, 1)},
+                "canvas",
+                "screen",
+                f"canvas is {target.shape[1]}x{target.shape[0]} instead of {base.shape[1]}x{base.shape[0]}",
+                None,
+                None,
             )
         )
-    if style_a.ink is not None and style_b.ink is not None:
-        ink = float(delta_e(style_a.ink, style_b.ink))
-        if ink > tol.color_delta_e:
+        return Result(base_capture.name, base, target, findings, np.zeros(base.shape, bool), np.zeros(target.shape, bool))
+
+    compared = np.zeros(base.shape, dtype=bool)
+    diff = np.zeros(target.shape, dtype=bool)
+    pairs: dict[int, Box] = {}
+    _compare_box(base, target, base.root, target.root, pairs, findings, compared, diff, tol)
+    findings.extend(_compare_texts(base, target, pairs, tol))
+    findings.extend(_compare_natives(base, target, pairs, tol))
+    return Result(base_capture.name, base, target, findings, compared, diff)
+
+
+def _compare_box(
+    base: Side,
+    target: Side,
+    a: Box,
+    b: Box,
+    pairs: dict[int, Box],
+    findings: list[Finding],
+    compared: np.ndarray,
+    diff: np.ndarray,
+    tol: Tolerance,
+) -> None:
+    pairs[id(a)] = b
+    ra, rb = a.rect, b.rect
+    size_differs = False
+    if a.parent is not None:
+        dw, dh = rb.w - ra.w, rb.h - ra.h
+        if abs(dw) > tol.size or abs(dh) > tol.size:
+            size_differs = True
+            findings.append(
+                Finding("size", a.label, f"{a.label} is {dw:+.0f} wider and {dh:+.0f} taller", ra, rb, {"delta": [dw, dh]})
+            )
+        pa, pb = a.parent.rect, b.parent.rect
+        dx = _aligned_delta(ra.x - pa.x, ra.w, rb.x - pb.x, rb.w)
+        dy = _aligned_delta(ra.y - pa.y, ra.h, rb.y - pb.y, rb.h)
+        if abs(dx) > tol.position or abs(dy) > tol.position:
             findings.append(
                 Finding(
-                    a.key,
-                    "text_color",
-                    f"{a.key} text color is {lab_to_hex(style_b.ink)} instead of {lab_to_hex(style_a.ink)}",
-                    {"base": lab_to_hex(style_a.ink), "target": lab_to_hex(style_b.ink), "delta_e": round(ink, 1)},
+                    "position",
+                    a.label,
+                    f"{a.label} is offset by ({dx:+.0f}, {dy:+.0f}) within {a.parent.label}",
+                    ra,
+                    rb,
+                    {"delta": [dx, dy]},
                 )
             )
-    if style_a.lines != style_b.lines and style_a.lines and style_b.lines:
-        findings.append(
-            Finding(
-                a.key,
-                "text_lines",
-                f"{a.key} wraps to {style_b.lines} line(s) instead of {style_a.lines} (estimated)",
-                {"base": style_a.lines, "target": style_b.lines},
+    if a.background is not None and b.background is not None:
+        distance = float(delta_e(a.background, b.background))
+        if distance > tol.color_delta_e:
+            findings.append(
+                Finding(
+                    "color",
+                    a.label,
+                    f"{a.label} is filled with {lab_to_hex(b.background)} instead of {lab_to_hex(a.background)}",
+                    ra,
+                    rb,
+                    {"base_color": lab_to_hex(a.background), "target_color": lab_to_hex(b.background), "delta_e": round(distance, 1)},
+                )
             )
-        )
+    if not size_differs:
+        if a.parent is not None:
+            finding = _compare_shape(a, b, tol)
+            if finding is not None:
+                findings.append(finding)
+        finding = _compare_pixels(base, target, a, b, compared, diff, tol)
+        if finding is not None:
+            findings.append(finding)
+
+    offset = (rb.x - ra.x, rb.y - ra.y)
+    matched_b: set[int] = set()
+    for child_a, child_b in _match_boxes(a.children, b.children, offset):
+        if child_b is None:
+            findings.append(Finding("missing", child_a.label, f"{child_a.label} is not in the target", child_a.rect, None))
+            continue
+        matched_b.add(id(child_b))
+        _compare_box(base, target, child_a, child_b, pairs, findings, compared, diff, tol)
+    for child_b in b.children:
+        if id(child_b) not in matched_b:
+            findings.append(Finding("extra", child_b.label, f"{child_b.label} is only in the target", None, child_b.rect))
+
+
+def _match_boxes(boxes_a: list[Box], boxes_b: list[Box], offset: tuple[float, float]) -> list[tuple[Box, Box | None]]:
+    candidates = []
+    for i, a in enumerate(boxes_a):
+        ra = a.rect
+        moved = Rect(ra.x + offset[0], ra.y + offset[1], ra.w, ra.h)
+        for j, b in enumerate(boxes_b):
+            overlap = _iou(moved, b.rect)
+            if overlap > 0.1:
+                candidates.append((overlap, i, j))
+    used_a: dict[int, int] = {}
+    used_b: set[int] = set()
+    for _, i, j in sorted(candidates, reverse=True):
+        if i not in used_a and j not in used_b:
+            used_a[i] = j
+            used_b.add(j)
+    return [(a, boxes_b[used_a[i]] if i in used_a else None) for i, a in enumerate(boxes_a)]
+
+
+def _iou(a: Rect, b: Rect) -> float:
+    w = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
+    h = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
+    if w <= 0 or h <= 0:
+        return 0.0
+    inter = w * h
+    return inter / (a.w * a.h + b.w * b.h - inter)
+
+
+def _aligned_delta(pos_a: float, size_a: float, pos_b: float, size_b: float) -> float:
+    """Offset on whichever edge (start, center, end) agrees best."""
+    candidates = (pos_b - pos_a, (pos_b + size_b / 2) - (pos_a + size_a / 2), (pos_b + size_b) - (pos_a + size_a))
+    return min(candidates, key=abs)
+
+
+def _compare_pixels(
+    base: Side, target: Side, a: Box, b: Box, compared: np.ndarray, diff: np.ndarray, tol: Tolerance
+) -> Finding | None:
+    ax0, ay0, ax1, ay1 = a.bounds
+    bx0, by0, bx1, by1 = b.bounds
+    width, height = min(ax1 - ax0, bx1 - bx0), min(ay1 - ay0, by1 - by0)
+    own_a = a.own[ay0 : ay0 + height, ax0 : ax0 + width]
+    if not own_a.any():
+        return None
+    pad = 2
+    lab_a = np.pad(base.lab, ((pad, pad), (pad, pad), (0, 0)), mode="edge")
+    lab_b = np.pad(target.lab, ((pad, pad), (pad, pad), (0, 0)), mode="edge")
+    own_b = np.pad(b.own, pad, constant_values=False)
+    pixels_a = lab_a[ay0 + pad : ay0 + pad + height, ax0 + pad : ax0 + pad + width]
+    neighbors_a = lab_a[ay0 + pad - 1 : ay0 + pad + height + 1, ax0 + pad - 1 : ax0 + pad + width + 1]
+
+    best = None
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            y0, x0 = by0 + dy + pad, bx0 + dx + pad
+            valid = own_a & own_b[y0 : y0 + height, x0 : x0 + width]
+            if valid.sum() < 0.6 * own_a.sum():
+                continue
+            pixels_b = lab_b[y0 : y0 + height, x0 : x0 + width]
+            neighbors_b = lab_b[y0 - 1 : y0 + height + 1, x0 - 1 : x0 + width + 1]
+            outside = np.maximum(outside_range(pixels_a, neighbors_b), outside_range(pixels_b, neighbors_a))
+            bad = (outside > tol.color_delta_e) & valid
+            score = (int(bad.sum()), abs(dx) + abs(dy))
+            if best is None or score < best[0]:
+                best = (score, dx, dy, valid, bad)
+    if best is None:
+        return None
+    _, dx, dy, valid, bad = best
+    compared[ay0 : ay0 + height, ax0 : ax0 + width] |= valid
+    ty0, tx0 = by0 + dy, bx0 + dx
+    _paste(diff, bad, tx0, ty0)
+    areas = [c for c in clusters(bad) if c[0] >= tol.min_cluster_area]
+    if not areas:
+        return None
+    area, (cx0, cy0, cx1, cy1) = max(areas)
+    return Finding(
+        "pixels",
+        a.label,
+        f"{a.label}: {len(areas)} differing area(s), largest {area} dp²",
+        Rect(ax0 + cx0, ay0 + cy0, cx1 - cx0, cy1 - cy0),
+        Rect(tx0 + cx0, ty0 + cy0, cx1 - cx0, cy1 - cy0),
+        {"areas": len(areas), "largest_area": area},
+    )
+
+
+def _compare_shape(a: Box, b: Box, tol: Tolerance) -> Finding | None:
+    """Outline difference (corner radius, notches, cut-outs) of two boxes of equal size.
+
+    Each outline is only known to within its anti-aliased rim, so a 1dp/pt
+    band around the base outline is not counted.
+    """
+    ax0, ay0, ax1, ay1 = a.bounds
+    bx0, by0, bx1, by1 = b.bounds
+    width, height = min(ax1 - ax0, bx1 - bx0), min(ay1 - ay0, by1 - by0)
+    shape_a = a.region[ay0 : ay0 + height, ax0 : ax0 + width]
+    shape_b = b.region[by0 : by0 + height, bx0 : bx0 + width]
+    rim = ndi.binary_dilation(shape_a, structure=EIGHT) & ~ndi.binary_erosion(shape_a, structure=EIGHT)
+    areas = [c for c in clusters((shape_a ^ shape_b) & ~rim) if c[0] >= tol.min_cluster_area]
+    if not areas:
+        return None
+    area, (cx0, cy0, cx1, cy1) = max(areas)
+    return Finding(
+        "shape",
+        a.label,
+        f"{a.label} outline differs in {len(areas)} place(s), largest {area} dp²",
+        Rect(ax0 + cx0, ay0 + cy0, cx1 - cx0, cy1 - cy0),
+        Rect(bx0 + cx0, by0 + cy0, cx1 - cx0, cy1 - cy0),
+        {"areas": len(areas), "largest_area": area},
+    )
+
+
+def outside_range(pixels: np.ndarray, neighbors: np.ndarray) -> np.ndarray:
+    """ΔE from each pixel to the box of colors in its 3x3 neighborhood.
+
+    ``neighbors`` is one pixel larger than ``pixels`` on every side.
+    Anti-aliased pixels are blends of their neighbors and fall inside.
+    """
+    height, width = pixels.shape[:2]
+    windows = [neighbors[y : y + height, x : x + width] for y in range(3) for x in range(3)]
+    low = np.minimum.reduce(windows)
+    high = np.maximum.reduce(windows)
+    return delta_e(pixels, np.clip(pixels, low, high))
+
+
+def clusters(mask: np.ndarray) -> list[tuple[int, tuple[int, int, int, int]]]:
+    """8-connected components of ``mask`` as (area, (x0, y0, x1, y1))."""
+    labels, count = ndi.label(mask, structure=EIGHT)
+    if count == 0:
+        return []
+    areas = ndi.sum(mask, labels, range(1, count + 1))
+    out = []
+    for part, area in zip(ndi.find_objects(labels), areas):
+        out.append((int(area), (part[1].start, part[0].start, part[1].stop, part[0].stop)))
+    return out
+
+
+def _paste(target: np.ndarray, mask: np.ndarray, x0: int, y0: int) -> None:
+    h, w = mask.shape
+    ys0, xs0 = max(y0, 0), max(x0, 0)
+    ys1, xs1 = min(y0 + h, target.shape[0]), min(x0 + w, target.shape[1])
+    if ys1 > ys0 and xs1 > xs0:
+        target[ys0:ys1, xs0:xs1] |= mask[ys0 - y0 : ys1 - y0, xs0 - x0 : xs1 - x0]
+
+
+def _container(side: Side, rect: Rect) -> Box:
+    """Deepest box whose region contains the center of ``rect``."""
+    box = side.root
+    point = rect.center
+    while True:
+        inner = next((c for c in box.children if _contains(c, point)), None)
+        if inner is None:
+            return box
+        box = inner
+
+
+def _relative_delta(base: Side, a: Rect, target: Side, b: Rect, pairs: dict[int, Box]) -> tuple[float, float]:
+    container_a = _container(base, a)
+    while id(container_a) not in pairs:
+        container_a = container_a.parent
+    ca, cb = container_a.rect, pairs[id(container_a)].rect
+    dx = _aligned_delta(a.x - ca.x, a.w, b.x - cb.x, b.w)
+    dy = _aligned_delta(a.y - ca.y, a.h, b.y - cb.y, b.h)
+    return dx, dy
+
+
+def _match_in_order(items_a: list, items_b: list, key) -> list[tuple[object, object | None]]:
+    """Pair items with equal keys, nearest first; unmatched items get None."""
+    candidates = []
+    for i, a in enumerate(items_a):
+        for j, b in enumerate(items_b):
+            if key(a) == key(b):
+                candidates.append((math.dist(a.frame.center, b.frame.center), i, j))
+    used_a: dict[int, int] = {}
+    used_b: set[int] = set()
+    for _, i, j in sorted(candidates):
+        if i not in used_a and j not in used_b:
+            used_a[i] = j
+            used_b.add(j)
+    pairs = [(a, items_b[used_a[i]] if i in used_a else None) for i, a in enumerate(items_a)]
+    pairs += [(None, b) for j, b in enumerate(items_b) if j not in used_b]
+    return pairs
+
+
+def _compare_texts(base: Side, target: Side, pairs: dict[int, Box], tol: Tolerance) -> list[Finding]:
+    findings = []
+    for a, b in _match_in_order(base.texts, target.texts, key=lambda t: " ".join(t.text.split())):
+        if b is None:
+            findings.append(Finding("text_missing", f'text "{a.text}"', f'text "{a.text}" is not in the target', a.frame, None))
+            continue
+        if a is None:
+            findings.append(Finding("text_extra", f'text "{b.text}"', f'text "{b.text}" is only in the target', None, b.frame))
+            continue
+        label = f'text "{a.text}"'
+        if a.ink is None or b.ink is None:
+            continue
+        dw, dh = b.ink.w - a.ink.w, b.ink.h - a.ink.h
+        if abs(dw) > tol.size or abs(dh) > tol.size:
+            findings.append(
+                Finding("text_size", label, f"{label} is drawn {dw:+.1f} wider and {dh:+.1f} taller", a.ink, b.ink, {"delta": [round(dw, 2), round(dh, 2)]})
+            )
+        dx, dy = _relative_delta(base, a.ink, target, b.ink, pairs)
+        if abs(dx) > tol.position or abs(dy) > tol.position:
+            findings.append(
+                Finding("text_position", label, f"{label} is offset by ({dx:+.1f}, {dy:+.1f}) within its box", a.ink, b.ink, {"delta": [round(dx, 2), round(dy, 2)]})
+            )
+        if a.ink_color is not None and b.ink_color is not None:
+            distance = float(delta_e(a.ink_color, b.ink_color))
+            if distance > tol.color_delta_e:
+                findings.append(
+                    Finding(
+                        "text_color",
+                        label,
+                        f"{label} is {lab_to_hex(b.ink_color)} instead of {lab_to_hex(a.ink_color)}",
+                        a.ink,
+                        b.ink,
+                        {"base_color": lab_to_hex(a.ink_color), "target_color": lab_to_hex(b.ink_color), "delta_e": round(distance, 1)},
+                    )
+                )
+        if a.lines != b.lines:
+            findings.append(
+                Finding("text_lines", label, f"{label} wraps to {b.lines} line(s) instead of {a.lines}", a.ink, b.ink, {"base_lines": a.lines, "target_lines": b.lines})
+            )
+    return findings
+
+
+def _compare_natives(base: Side, target: Side, pairs: dict[int, Box], tol: Tolerance) -> list[Finding]:
+    findings = []
+    for a, b in _match_in_order(base.natives, target.natives, key=lambda n: n.kind):
+        if b is None:
+            findings.append(Finding("control_missing", a.kind, f"{a.kind} is not in the target", a.frame, None))
+            continue
+        if a is None:
+            findings.append(Finding("control_extra", b.kind, f"{b.kind} is only in the target", None, b.frame))
+            continue
+        dx, dy = _relative_delta(base, a.frame, target, b.frame, pairs)
+        if abs(dx) > tol.position or abs(dy) > tol.position:
+            findings.append(
+                Finding("control_position", a.kind, f"{a.kind} is offset by ({dx:+.1f}, {dy:+.1f}) within its box", a.frame, b.frame, {"delta": [round(dx, 2), round(dy, 2)]})
+            )
     return findings

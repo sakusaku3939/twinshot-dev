@@ -1,7 +1,7 @@
 """Command line interface.
 
-Exit codes: 0 when the target matches the base, 1 when there are findings,
-2 on usage or input errors.
+``twinshot compare`` exits 0 when every finding is approved, 1 when open
+findings remain or screens are missing, and 2 on input errors.
 """
 
 from __future__ import annotations
@@ -10,34 +10,42 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import __version__, report
-from .compare import compare
-from .config import Config
-from .model import Capture
+from . import __version__, approvals, report
+from .compare import Result, compare
+from .config import Tolerance
+from .model import load_screens
+
+
+def _run(args: argparse.Namespace) -> tuple[list[Result], list[str], list[str], Tolerance]:
+    tol = Tolerance.load(args.config)
+    base, target = load_screens(args.base), load_screens(args.target)
+    names = [n for n in base if not args.screen or n in args.screen]
+    results = [compare(base[n], target[n], tol) for n in names if n in target]
+    missing = [n for n in names if n not in target]
+    extra = [n for n in target if n not in base and not args.screen]
+    return results, missing, extra, tol
 
 
 def _compare(args: argparse.Namespace) -> int:
-    config = Config.load(args.config)
-    result = compare(Capture.load(args.base), Capture.load(args.target), config)
-    json_path, image_path = report.write(result, args.out)
-    print(report.summary(result))
-    print(f"report: {json_path}\nimage:  {image_path}")
-    return 0 if result.passed else 1
+    results, missing, extra, tol = _run(args)
+    stale = approvals.apply(args.approvals, results, tol) if args.approvals else []
+    json_path = report.write(results, missing, extra, stale, args.out)
+    print(report.summary(results, missing, extra, stale))
+    print(f"report: {json_path}")
+    return 0 if all(r.passed for r in results) and not missing and not extra else 1
 
 
-def _capture_android(args: argparse.Namespace) -> int:
-    from .capture import android
-
-    result = android.capture(args.out, serial=args.serial)
-    count = sum(1 for _ in _walk(result.root))
-    print(f"captured {count} nodes at {result.size[0]:.0f}x{result.size[1]:.0f}dp (scale {result.scale:g}) to {args.out}")
+def _approve(args: argparse.Namespace) -> int:
+    results, _, _, tol = _run(args)
+    approvals.apply(args.approvals, results, tol)
+    checks = set(args.check or [])
+    added = approvals.approve(
+        args.approvals, results, args.reason, lambda screen, f: not checks or f.check in checks
+    )
+    for screen, finding in added:
+        print(f"approved {screen} [{finding.check}] {finding.message}")
+    print(f"{len(added)} finding(s) approved in {args.approvals / approvals.FILE}")
     return 0
-
-
-def _walk(node):
-    yield node
-    for child in node.children:
-        yield from _walk(child)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -45,19 +53,24 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"twinshot {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    cmp = sub.add_parser("compare", help="compare a target capture against a base capture")
-    cmp.add_argument("base", type=Path, help="capture directory (or capture.json) used as the reference")
-    cmp.add_argument("target", type=Path, help="capture directory (or capture.json) to check")
-    cmp.add_argument("--config", type=Path, help="twinshot.toml with tolerances and mode overrides")
+    def common(p: argparse.ArgumentParser) -> None:
+        p.add_argument("base", type=Path, help="reference capture directory, or a directory of them (one per screen)")
+        p.add_argument("target", type=Path, help="capture directory to check, laid out like base")
+        p.add_argument("--screen", action="append", help="only this screen (repeatable)")
+        p.add_argument("--config", type=Path, help="twinshot.toml with tolerances")
+
+    cmp = sub.add_parser("compare", help="compare target screens against base screens")
+    common(cmp)
+    cmp.add_argument("--approvals", type=Path, help="approvals directory to honor")
     cmp.add_argument("--out", type=Path, default=Path("twinshot-out"), help="report directory (default: twinshot-out)")
     cmp.set_defaults(func=_compare)
 
-    cap = sub.add_parser("capture", help="capture the current screen of a device")
-    cap_sub = cap.add_subparsers(dest="platform", required=True)
-    android = cap_sub.add_parser("android", help="capture through adb")
-    android.add_argument("--out", type=Path, required=True, help="capture directory to write")
-    android.add_argument("--serial", help="adb device serial")
-    android.set_defaults(func=_capture_android)
+    app = sub.add_parser("approve", help="record the current open findings as approved differences")
+    common(app)
+    app.add_argument("--approvals", type=Path, required=True, help="approvals directory to write")
+    app.add_argument("--reason", required=True, help="why these differences are intended")
+    app.add_argument("--check", action="append", help="only findings of this check (repeatable)")
+    app.set_defaults(func=_approve)
     return parser
 
 
