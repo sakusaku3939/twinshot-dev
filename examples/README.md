@@ -6,7 +6,7 @@ styling through one entry point (`AppTheme` / `appFont`) so that tests can
 render with the shared test font. Both screens take a flag that introduces
 three deliberate differences:
 
-| Difference | Box |
+| Difference | Where |
 |---|---|
 | Follow button color `#5B6CFF` → `#6C63FF` (ΔE 8) | the button |
 | Stats spacing 12 → 8 | the three stat tiles |
@@ -45,18 +45,11 @@ iOS 26.5 simulator):
 
 | Base → target | Result |
 |---|---|
-| Android → iOS | PASS, 0 findings, 90% of the screen pixel-compared |
-| iOS → Android | PASS, 0 findings, 90% of the screen pixel-compared |
-| Android → iOS (mutated) | FAIL: the three differences (button, all three stat tiles, chip) |
-| iOS → Android (mutated) | FAIL: the three differences (button, two of three stat tiles, chip) |
+| Android → iOS | PASS, 0 findings, 91% of the screen pixel-compared |
+| iOS → Android | PASS, 0 findings, 91% of the screen pixel-compared |
+| Android → iOS (mutated) | FAIL: the three differences (button color; the stat tiles' edges, each with how far it moved; chip color) |
+| iOS → Android (mutated) | FAIL: the same three differences |
 
-Same font, measured on the matching pair:
-
-- Text layout boxes agree within 0.7pt in position and size, except where the
-  platforms define the box differently (a wrapped paragraph's width; a
-  button title merged into the button on iOS). Drawn ink is compared instead.
-- Boxes agree within 1pt; no pixel differs, even with `min_cluster_area = 1`.
-
-In the "mutated" runs, the middle stat tile is 2.7pt wider on one side; it is
-reported as an outline difference in one direction and falls within the 2pt
-size tolerance in the other.
+On the matching pair no pixel differs at the default `color_delta_e = 3`;
+the first differences appear at 2 (iOS's continuous corner curve on the
+chips). Text layout boxes agree within 0.7pt.

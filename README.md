@@ -7,24 +7,23 @@ whether the port *looks* the same: layout, spacing, sizes, colors, shapes,
 images and text. Differences the platforms are supposed to have are left
 out: glyph rendering and platform controls (switches, pickers).
 
-Either platform can be the reference. It needs **no element ids and no
-changes to how screens are built**: screens are rendered in isolation with
-the same test font on both sides, and compared from pixels plus the text and
-controls the UI toolkit already exposes. Intended differences are approved
-once, in a file reviewed like code.
+Either platform can be the reference. It needs **no element ids, no
+changes to how screens are built and no private APIs**: screens are rendered
+in isolation with the same test font on both sides and compared pixel by
+pixel, with text and platform controls masked. Intended differences are
+approved once, in a file reviewed like code.
 
 ![Android base, iOS target with three planted differences, and the differing pixels](docs/demo-report.png)
 
 ```
 $ twinshot compare captures/android captures/ios
-FAIL profile: 7 finding(s), 86% pixel-compared (text 8%, controls 1%)
-  [color] box containing "Follow" is filled with #6C63FF instead of #5B6CFF
-  [pixels] box containing "Follow": 1 differing area(s), largest 13059 dp²
-  [size] box containing "128" is +3 wider and +0 taller
-  [shape] box containing "4.2k" outline differs in 1 place(s), largest 7 dp²
-  [size] box containing "312" is +3 wider and +0 taller
-  [color] box near "Followers" at (152, 327) 56x57 is filled with #2EC4B6 instead of #06D6A0
-  [pixels] box near "Followers" at (152, 327) 56x57: 1 differing area(s), largest 2881 dp²
+FAIL profile: 6 finding(s), 91% pixel-compared (text 8%, controls 1%)
+  [pixels] area at (32, 168) 338x44 near "Follow" differs over 13446 dp² (#5B6CFF → #6C63FF)
+  [pixels] area at (124, 245) 10x69 near "128" differs over 162 dp² (#F4F5FA → #FFFFFF); it matches when moved by (+3, +0)
+  [pixels] area at (268, 245) 9x69 near "312" differs over 161 dp² (#F4F5FA → #FFFFFF); it matches when moved by (-3, +0)
+  [pixels] area at (142, 260) 1x37 near "4.2k" differs over 24 dp² (#F4F5FA → #FFFFFF); it matches when moved by (-1, +0)
+  [pixels] area at (259, 260) 1x37 near "4.2k" differs over 24 dp² (#F4F5FA → #FFFFFF); it matches when moved by (+1, +0)
+  [pixels] area at (152, 328) 56x56 near "Followers" differs over 2976 dp² (#06D6A0 → #2EC4B6)
 ```
 
 > Status: prototype, validated on one sample screen (see [`examples/`](examples/)).
@@ -42,30 +41,34 @@ FAIL profile: 7 finding(s), 86% pixel-compared (text 8%, controls 1%)
 
 ## How it works
 
+Pass/fail is one pixel comparison of the whole screen. Nothing about the
+screen's structure is guessed, so cards, photos, gradients, thin lines and
+overlays are all handled the same way.
+
 1. **Render.** Each screen is rendered off-device at the same logical size
    and scale on both platforms (e.g. 402×874 at 3x): Compose on the JVM with
    Robolectric, SwiftUI with `UIHostingController` in a unit test. Both use
    the same test font (Noto Sans, in [`fonts/`](fonts/)), so text takes the
-   same space and cannot push the rest of the layout around.
-2. **Mask.** Text and platform controls come from what the toolkit exposes
-   without app changes (Compose semantics, SwiftUI accessibility). Their areas
-   are masked from the pixel comparison and checked separately.
-3. **Boxes from pixels.** Inside a region, the dominant color is the
-   background and every connected area of another color is a child box: a
-   card, a button, an avatar, a chip. Boxes nest a few levels deep. No ids
-   are needed.
-4. **Match and compare.** Child boxes of matched parents are paired by
-   overlap. Each pair is compared on its own: drawn size, position in its
-   parent, fill color, outline, and its own pixels. One shifted box is one
-   finding, not a cascade.
-5. **One pixel rule.** A pixel differs when its color lies outside the range
-   of colors within 1dp on the other side by more than `color_delta_e`,
-   checked both ways. Anti-aliased edges fall inside that range; an added
-   line or a recolored fill does not. A box fails when connected differing
-   pixels reach `min_cluster_area`.
-6. **Text.** Texts are paired by string. Their drawn ink (not the layout box,
-   which the platforms size differently) is compared for size, position in
-   its box, color and line count.
+   same space and the layouts line up to within a fraction of a dp.
+2. **Find text and controls.**
+   - Android: text frames and controls from Compose's public semantics.
+   - iOS: the screen is rendered a second time with a *blank* twin of the
+     test font (same metrics, no outlines). Only glyph pixels change, and
+     they become a text mask. Controls are found in the rendered view
+     hierarchy by UIKit class (`UISwitch`, `UISlider`, ...).
+3. **Mask.** Text and controls of *both* sides are masked on both images.
+4. **Compare pixels.** At screenshot resolution, a pixel differs when its
+   color lies outside the range of colors within 1dp on the other image by
+   more than `color_delta_e`, checked both ways. Anti-aliased edges are
+   blends of their neighbors and fall inside that range; a recolored fill, a
+   1dp line or a moved shape does not.
+5. **Fail on areas.** The screen fails when connected differing pixels reach
+   `min_cluster_area`.
+6. **Explain.** Nearby differing areas become one finding with its position,
+   both colors, the nearest text, and, when shifting the area makes it
+   match, how far it moved. Masked text is checked line by line: drawn on
+   both sides, drawn size, position, ink color and line count. Controls are
+   checked by position.
 
 ## Install
 
@@ -104,15 +107,18 @@ class CaptureTest {
 }
 ```
 
-iOS, in a unit test hosted by the app, with the `TwinshotCapture` Swift package:
+iOS, in a unit test hosted by the app, with the `TwinshotCapture` Swift
+package. Register the test font and its blank twin, and build the screen
+with either:
 
 ```swift
 func testProfile() throws {
     try Twinshot.capture(
-        ProfileScreen().environment(\.appFontFaces, testFaces),
         size: CGSize(width: 402, height: 874),
         to: URL(fileURLWithPath: out).appendingPathComponent("profile")
-    )
+    ) { showText in
+        ProfileScreen().environment(\.appFontFaces, showText ? testFaces : blankFaces)
+    }
 }
 ```
 
@@ -150,14 +156,9 @@ CODEOWNERS).
 
 | Check | Meaning |
 |---|---|
-| `size` | A box is more than `size` wider or taller |
-| `position` | A box is offset by more than `position` within its parent box |
-| `color` | A box's fill differs by more than `color_delta_e` |
-| `shape` | A box's outline differs (corner radius, notch) by at least `min_cluster_area` |
-| `pixels` | Connected differing pixels inside a box reach `min_cluster_area` |
-| `missing` / `extra` | A box exists on one side only |
-| `text_missing` / `text_extra` | A string is on one side only (also how a changed string shows up) |
-| `text_size` / `text_position` | Drawn text differs in size or position within its box |
+| `pixels` | Connected differing pixels reach `min_cluster_area`. Reports both colors and, if shifting explains it, `moved` |
+| `text_missing` / `text_extra` | A line of text is drawn on one side only |
+| `text_size` / `text_position` | Drawn text differs in size or position |
 | `text_color` / `text_lines` | Ink color or line count differs |
 | `control_missing` / `control_extra` / `control_position` | A platform control is on one side only or offset |
 | `canvas` | The renderings have different sizes |
@@ -168,33 +169,31 @@ Optional `twinshot.toml`, passed with `--config`:
 
 ```toml
 [tolerance]
-position = 2.0          # dp/pt
-size = 2.0              # dp/pt
-color_delta_e = 5.0     # CIELAB ΔE
+position = 2.0          # dp/pt, text and controls
+size = 2.0              # dp/pt, drawn text
+color_delta_e = 3.0     # CIELAB ΔE
 min_cluster_area = 6.0  # dp²
 ```
 
 ## Limitations
 
-- Validated on one rendered screen pair (see [`examples/`](examples/)).
-  [`tests/test_patterns.py`](tests/test_patterns.py) draws 15 synthetic screen
-  patterns twice with a small rendering perturbation. 7 pass; 8 are known
-  failures, marked in the test with the reason: 1dp dividers and borders,
-  a dialog over a dimmed screen, shadows with a different blur, gradients and
-  photos.
-- A box whose size differs is compared by size and fill color only; its
-  pixels are compared once the size matches.
-- Boxes are named after nearby text and their position, not after
-  components.
-- iOS: SwiftUI builds its accessibility tree only while an assistive
-  technology is active. The capture helper switches it on for the test
-  process through a private accessibility API
-  (`_AXSApplicationAccessibilitySetEnabled`). Test-only, never in the app.
-- iOS: an icon-only button exposes a description rather than visible text
-  and is compared as pixels. Text fields and progress indicators are not
-  recognized yet.
-- Platform controls are matched by kind in reading order; two adjacent
-  controls of the same kind can be swapped without a finding.
+- Validated on one rendered screen pair (see [`examples/`](examples/)) and
+  15 synthetic screen patterns ([`tests/test_patterns.py`](tests/test_patterns.py)).
+- Layouts must line up to within 1dp. A shift of 1dp or more anywhere is a
+  difference; a long screen where small differences add up has not been
+  measured.
+- One moved part makes everything below it differ. The findings say how far
+  each area moved, but a whole-screen shift produces many findings.
+- Strings are not compared on iOS (the blank-font render shows where text
+  is, not what it says); a reworded label of about the same width passes.
+- Text that does not go through the app's font entry point (system fonts set
+  directly, text in images, emoji, scripts the test font lacks) is not
+  masked and is compared as pixels. The bundled test font covers Latin,
+  Greek and Cyrillic only.
+- iOS controls are found by the UIKit class SwiftUI draws them with, which
+  Apple does not guarantee. Only switches have been checked. A control that
+  is not found is compared as pixels and shows up as a difference.
+- Shadows and blur drawn differently are reported and need an approval.
 
 ## Development
 
@@ -210,4 +209,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the
 ## License
 
 [Apache-2.0](LICENSE). The test font in [`fonts/`](fonts/) is Noto Sans under
-the [SIL Open Font License](fonts/OFL.txt).
+the [SIL Open Font License](fonts/OFL.txt); its blank twin (Noto Sans Blank)
+is a renamed modified version under the same license, made with
+[`fonts/make_blank.py`](fonts/make_blank.py).

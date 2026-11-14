@@ -24,12 +24,12 @@ the four results in the pull request.
 |---|---|
 | `src/twinshot/model.py` | Capture format |
 | `src/twinshot/config.py` | Tolerances |
-| `src/twinshot/compare.py` | Masking, boxes from pixels, matching, checks |
+| `src/twinshot/compare.py` | Masking, whole-screen pixel rule, text and control checks, explanations |
 | `src/twinshot/approvals.py` | Approved differences |
 | `src/twinshot/report.py` | JSON and image reports |
 | `android/capture` | Compose capture helper (Robolectric) |
 | `ios/Sources/TwinshotCapture` | SwiftUI capture helper (Swift package) |
-| `fonts/` | Shared test font |
+| `fonts/` | Shared test font, its blank twin and the script that makes it |
 | `examples/` | Compose and SwiftUI sample apps |
 
 ## Principles
@@ -38,4 +38,4 @@ the four results in the pull request.
   exposes; intended differences are approvals, reviewed like code.
 - When in doubt, compare. A false finding is visible and can be approved;
   a silent skip is not.
-- Every finding must point at one box or text and say what differs.
+- Every finding must point at one area, text or control and say what differs.
