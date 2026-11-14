@@ -2,164 +2,165 @@
 
 Visual parity checker for iOS ⇔ Android UIs.
 
-When an app is ported from one platform to the other, twinshot tells you
-whether the port *looks* the same: layout, spacing, colors, images and custom
-drawing. Differences the platforms are supposed to have are left out by
-design: system fonts, native controls (switches, pickers), blur, system bars
-and keyboards.
+When a screen is ported from one platform to the other, twinshot tells you
+whether the port *looks* the same: layout, spacing, sizes, colors, shapes,
+images and text. Differences the platforms are supposed to have are left
+out: glyph rendering and platform controls (switches, pickers).
 
-Either platform can be the reference. The report is JSON first, so a coding
-agent can read the findings and fix the port in a loop.
+Either platform can be the reference. It needs **no element ids and no
+changes to how screens are built**: screens are rendered in isolation with
+the same test font on both sides, and compared from pixels plus the text and
+controls the UI toolkit already exposes. Intended differences are approved
+once, in a file reviewed like code.
 
-![Android base, iOS target with three planted differences, and the diff](docs/demo-report.png)
+![Android base, iOS target with three planted differences, and the differing pixels](docs/demo-report.png)
 
 ```
 $ twinshot compare captures/android captures/ios
-FAIL: 5 finding(s), 25/25 elements matched, 75% of the screen pixel-compared (text 6%, native 1%, ignored 11%)
-  [pixels] follow_button: 1 differing area(s), largest 13313 dp² at [32, 220, 337, 43] (target coordinates)
-  [size] stat is +2.7 wider and +0.0 taller than the base
-  [size] stat#2 is +2.7 wider and +0.0 taller than the base
-  [size] stat#3 is +2.7 wider and +0.0 taller than the base
-  [pixels] chip#3: 1 differing area(s), largest 2898 dp² at [152, 380, 55, 55] (target coordinates)
+FAIL profile: 7 finding(s), 86% pixel-compared (text 8%, controls 1%)
+  [color] box containing "Follow" is filled with #6C63FF instead of #5B6CFF
+  [pixels] box containing "Follow": 1 differing area(s), largest 13059 dp²
+  [size] box containing "128" is +3 wider and +0 taller
+  [shape] box containing "4.2k" outline differs in 1 place(s), largest 7 dp²
+  [size] box containing "312" is +3 wider and +0 taller
+  [color] box near "Followers" at (152, 327) 56x57 is filled with #2EC4B6 instead of #06D6A0
+  [pixels] box near "Followers" at (152, 327) 56x57: 1 differing area(s), largest 2881 dp²
 ```
 
-> Status: prototype. The approach is validated on one sample screen in
-> [`examples/`](examples/); thresholds will need tuning on real apps.
+> Status: prototype, validated on one sample screen (see [`examples/`](examples/)).
+
+## Scope
+
+| In scope | Out of scope |
+|---|---|
+| Jetpack Compose and SwiftUI screens rendered in isolation with fixed data | Running apps on devices or emulators |
+| Layout, spacing, sizes, fills, outlines, lines, images | Status bar, safe areas, system navigation, dialogs, keyboards |
+| Text: string, drawn size, position, color, line count | Glyph rendering and the production font |
+| Platform controls: position | Their look, which belongs to the platform |
+| Approving intended differences | Shadows, blur, animation, transitions, pressed states |
+| | Tracking changes over time on one platform (use Roborazzi, swift-snapshot-testing, ...) |
 
 ## How it works
 
-Comparing two whole screenshots fails immediately: a font that is 1pt taller
-pushes every pixel below it, and the whole screen turns red. twinshot
-compares **region by region** along the UI tree instead.
-
-1. **Same canvas.** Both devices run at the same logical size and scale
-   (e.g. 402×874 at 3x), so 1dp = 1pt = 3px. Screenshots are converted to sRGB
-   and downscaled to 1px per dp/pt, which averages out sub-pixel
-   anti-aliasing differences between Skia and Core Graphics.
-2. **Pixel ownership.** Every pixel belongs to the deepest element with an id
-   that covers it. Elements without an id fold into their parent, so
-   undecorated dividers and backgrounds are still compared.
-3. **Masking by kind.** Each element is compared in one of four modes,
-   chosen from its kind:
-
-   | Mode | Kinds (default) | What is compared |
-   |---|---|---|
-   | `pixel` | container, image, button, scroll, toolbar, other | Pixels, after alignment |
-   | `text` | text | String, background color, ink color, line count. Never glyphs |
-   | `frame` | switch, checkbox, radio, slider, progress, picker, textfield, navbar, tabbar, webview | Position only |
-   | `ignore` | keyboard, alert, system bars | Nothing |
-
-   Elements of unknown kind are compared (`pixel`), so a gap in the rules
-   shows up as a finding instead of a silent miss. A button whose title is
-   merged into it (no separate text element) masks only the drawn title; its
-   shape and fill are still pixel-compared and the title gets the text checks.
-   Pixels within 1dp of anything drawn over a region (a child, a mask) are
-   left to that child, since anti-aliasing bleeds slightly past frames.
-4. **Per-region alignment.** Each matched pair is aligned on its own within a
-   few dp before its pixels are compared. The offset is then reported as a
-   position difference relative to the parent. A shifted element produces one
+1. **Render.** Each screen is rendered off-device at the same logical size
+   and scale on both platforms (e.g. 402×874 at 3x): Compose on the JVM with
+   Robolectric, SwiftUI with `UIHostingController` in a unit test. Both use
+   the same test font (Noto Sans, in [`fonts/`](fonts/)), so text takes the
+   same space and cannot push the rest of the layout around.
+2. **Mask.** Text and platform controls come from what the toolkit exposes
+   without app changes (Compose semantics, SwiftUI accessibility). Their areas
+   are masked from the pixel comparison and checked separately.
+3. **Boxes from pixels.** Inside a region, the dominant color is the
+   background and every connected area of another color is a child box: a
+   card, a button, an avatar, a chip. Boxes nest a few levels deep. No ids
+   are needed.
+4. **Match and compare.** Child boxes of matched parents are paired by
+   overlap. Each pair is compared on its own: drawn size, position in its
+   parent, fill color, outline, and its own pixels. One shifted box is one
    finding, not a cascade.
-5. **Drawn bounds.** Accessibility frames include touch-target padding
-   (Compose reports 48dp for a 44dp button). Size and position are measured on
-   what is actually drawn inside the frame.
-6. **One matching rule.** A pixel differs when its color lies outside the
-   range of colors within 1dp on the other side by more than `color_delta_e`
-   (CIELAB ΔE). Anti-aliased edge pixels are blends of their neighbors and fall
-   inside that range; an added line, a changed corner or a recolored fill does
-   not. The rule is applied in both directions, so additions and removals are
-   treated alike.
-7. **Areas, not ratios.** A region fails when a connected group of differing
-   pixels reaches `min_cluster_area` (6dp²). A 1dp divider or a missing 20dp
-   icon fails no matter how large the surrounding region is.
-
-The report states how much of the screen was pixel-compared and how much was
-masked, so a pass on a screen that is mostly text or native controls is
-visibly weaker than a pass on a custom-drawn one.
+5. **One pixel rule.** A pixel differs when its color lies outside the range
+   of colors within 1dp on the other side by more than `color_delta_e`,
+   checked both ways. Anti-aliased edges fall inside that range; an added
+   line or a recolored fill does not. A box fails when connected differing
+   pixels reach `min_cluster_area`.
+6. **Text.** Texts are paired by string. Their drawn ink (not the layout box,
+   which the platforms size differently) is compared for size, position in
+   its box, color and line count.
 
 ## Install
 
 ```sh
 uv tool install git+https://github.com/sakusaku3939/twinshot
-# or, from a checkout
-uv sync && uv run twinshot --help
 ```
 
 Python 3.11+.
 
 ## Usage
 
-### 1. Give elements the same ids on both platforms
+### 1. Give the app one place to swap the font
 
-| Platform | Id |
-|---|---|
-| Jetpack Compose | `Modifier.testTag("follow_button")`, with `Modifier.semantics { testTagsAsResourceId = true }` on a root |
-| Android View | `android:id="@+id/follow_button"` |
-| SwiftUI | `.accessibilityIdentifier("follow_button")`; containers also need `.accessibilityElement(children: .contain)` |
-| UIKit | `view.accessibilityIdentifier = "follow_button"` |
+Production code keeps its fonts; tests pass the shared font through a single
+entry point.
 
-When a coding agent ports a screen, tell it to carry ids over unchanged.
+- **Compose**: provide `LocalTextStyle` with the font family in the app's
+  theme composable, and use that theme in tests.
+- **SwiftUI**: route text styling through one modifier that reads the font
+  from the environment (see [`AppFont.swift`](examples/ios/ProfileApp/AppFont.swift)).
 
-### 2. Put both devices on the same canvas
+### 2. Render screens in tests
 
-Pick an iOS simulator and make the Android emulator match its logical size at
-the same scale. For a 402×874pt iPhone at 3x:
+Android, with Robolectric (`android/capture`):
 
-```sh
-adb shell wm size 1206x2622
-adb shell wm density 480
-adb shell settings put system font_scale 1.0
-```
+```kotlin
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w402dp-h874dp-xxhdpi")
+class CaptureTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-Freeze dynamic content (clock, network, notifications) with
-`xcrun simctl status_bar <udid> override ...` and Android's
-[System UI demo mode](https://android.googlesource.com/platform/frameworks/base/+/master/packages/SystemUI/docs/demo_mode.md).
-
-### 3. Capture
-
-Android, with the screen open on the device:
-
-```sh
-twinshot capture android --out captures/android
-```
-
-iOS, from an XCUITest. Add this repository as a Swift package to the UI test
-target and link `TwinshotCapture`:
-
-```swift
-import TwinshotCapture
-
-func testCaptureProfile() throws {
-    let app = XCUIApplication()
-    app.launch()
-    try Twinshot.capture(app, to: URL(fileURLWithPath: "/tmp/captures/ios"))
+    @Test fun profile() = Twinshot.capture(rule, File(out, "profile")) {
+        AppTheme(testFont) { ProfileScreen() }
+    }
 }
 ```
 
-Simulator UI tests run on the host Mac, so any host path works.
+iOS, in a unit test hosted by the app, with the `TwinshotCapture` Swift package:
 
-### 4. Compare
-
-```sh
-twinshot compare captures/android captures/ios --out twinshot-out
+```swift
+func testProfile() throws {
+    try Twinshot.capture(
+        ProfileScreen().environment(\.appFontFaces, testFaces),
+        size: CGSize(width: 402, height: 874),
+        to: URL(fileURLWithPath: out).appendingPathComponent("profile")
+    )
+}
 ```
 
-The first argument is the reference. Exit code 0 means no findings, 1 means
-findings, 2 means an input error. `twinshot-out/` holds `report.json` and
-`report.png` (base, target, diff; text areas tinted blue, native controls
-orange, ignored areas gray).
+Each call writes one capture directory. Name screens the same on both sides.
+
+### 3. Compare
+
+```sh
+twinshot compare captures/android captures/ios --approvals twinshot-approvals
+```
+
+The first argument is the reference. Exit code 0 means every finding is
+approved, 1 means open findings or missing screens, 2 means an input error.
+`twinshot-out/` holds `report.json` and one PNG per screen (base, target,
+differing pixels; text tinted blue, controls orange).
+
+### 4. Approve intended differences
+
+```sh
+twinshot approve captures/android captures/ios \
+    --approvals twinshot-approvals --reason "iOS uses its own back chevron"
+```
+
+This records the open findings, with crops of both renderings, in
+`twinshot-approvals/`. Commit it; the pull request is where a person reviews
+what was accepted. An approval applies only while both crops still render
+the same, so it never hides a later change in the same area. Approvals that
+no longer match anything are listed as notes.
+
+Do not let a coding agent run `approve`: it can make any difference pass.
+Require human review for the approvals directory (for example with
+CODEOWNERS).
 
 ## Findings
 
 | Check | Meaning |
 |---|---|
-| `missing` / `extra` | Element exists on one side only |
-| `size` | Drawn size differs by more than `size` (text: relative `text_width_ratio`; height via line count) |
-| `position` | Offset from the parent differs by more than `position`, on the best-agreeing edge (start, center, end) |
-| `pixels` | A connected differing area of at least `min_cluster_area`; `diff_region` locates the largest |
-| `color` | Regions of different size: dominant color differs |
-| `text` | Different string |
-| `text_color` / `background` | Ink or background color of a text or label differs |
-| `text_lines` | Different number of lines (estimated from pixels) |
+| `size` | A box is more than `size` wider or taller |
+| `position` | A box is offset by more than `position` within its parent box |
+| `color` | A box's fill differs by more than `color_delta_e` |
+| `shape` | A box's outline differs (corner radius, notch) by at least `min_cluster_area` |
+| `pixels` | Connected differing pixels inside a box reach `min_cluster_area` |
+| `missing` / `extra` | A box exists on one side only |
+| `text_missing` / `text_extra` | A string is on one side only (also how a changed string shows up) |
+| `text_size` / `text_position` | Drawn text differs in size or position within its box |
+| `text_color` / `text_lines` | Ink color or line count differs |
+| `control_missing` / `control_extra` / `control_position` | A platform control is on one side only or offset |
+| `canvas` | The renderings have different sizes |
 
 ## Configuration
 
@@ -167,52 +168,36 @@ Optional `twinshot.toml`, passed with `--config`:
 
 ```toml
 [tolerance]
-position = 2.0              # dp/pt
-size = 2.0                  # dp/pt
-text_width_ratio = 0.15     # fonts differ in advance width
-text_position = 4.0         # fonts differ in ascent and line height
-color_delta_e = 5.0         # CIELAB ΔE per pixel
-min_cluster_area = 6.0      # dp², connected differing pixels that fail a region
-search_radius = 4           # alignment search, dp/pt
-
-[kinds]                     # change the mode of a whole kind
-navbar = "pixel"            # e.g. when the app bar is custom-drawn on both sides
-
-[ids]                       # change the mode of one element
-hero_blur = "frame"         # a blurred background that cannot match
+position = 2.0          # dp/pt
+size = 2.0              # dp/pt
+color_delta_e = 5.0     # CIELAB ΔE
+min_cluster_area = 6.0  # dp²
 ```
-
-Overrides are for elements whose look *should* differ. There is no need to
-register elements up front: run once, and turn each intentional difference
-into an `[ids]` entry.
 
 ## Limitations
 
-- Only elements with an id get their own findings. Unidentified elements are
-  still pixel-compared, but differences are attributed to their parent.
-- Text and native controls without an id are masked but not checked: a
-  missing or reworded unidentified label passes.
-- The content offset between platforms is taken from the median offset of
-  top-level elements, so a uniform shift of the whole screen passes.
-- Text size is judged from width only (±15%): 18 → 20 passes, 18 → 22 fails.
-- A container without a fill that wraps text takes its size from the text,
-  so a long string in a wider font can report a `size` difference.
-- Screens of different logical size are not rejected.
-- Text inside a `pixel` region without its own element (e.g. drawn on a
-  canvas) is compared as pixels and will differ between fonts.
-- Regions whose size differs are compared by dominant color only.
-- The iOS home indicator is not reported by XCUITest. System areas of either
-  side are masked on both, so against Android the navigation bar mask covers
-  it; iOS-to-iOS comparisons would compare it as part of the root.
-- Line counts are estimated from rows of ink pixels.
-- Validated so far on one screen pair (see [`examples/`](examples/)).
+- Validated on one screen pair (see [`examples/`](examples/)). Photos,
+  gradients and shadows may split into unstable boxes; not yet measured.
+- A box whose size differs is compared by size and fill color only; its
+  pixels are compared once the size matches.
+- Boxes are named after nearby text and their position, not after
+  components.
+- iOS: SwiftUI builds its accessibility tree only while an assistive
+  technology is active. The capture helper switches it on for the test
+  process through a private accessibility API
+  (`_AXSApplicationAccessibilitySetEnabled`). Test-only, never in the app.
+- iOS: an icon-only button exposes a description rather than visible text
+  and is compared as pixels. Text fields and progress indicators are not
+  recognized yet.
+- Platform controls are matched by kind in reading order; two adjacent
+  controls of the same kind can be swapped without a finding.
 
 ## Development
 
 ```sh
 uv sync
 uv run pytest
-./examples/run-demo.sh   # needs a booted simulator and a running emulator
+./examples/run-demo.sh   # needs Xcode with a booted simulator and a JDK
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the
@@ -220,4 +205,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE). The test font in [`fonts/`](fonts/) is Noto Sans under
+the [SIL Open Font License](fonts/OFL.txt).
