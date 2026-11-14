@@ -43,20 +43,31 @@ def test_fill_color_change_is_reported_with_both_colors(tmp_path):
         assert {finding.details["base_color"], finding.details["target_color"]} == {"#1A73E8", "#007AFF"}
 
 
-def test_moved_shape_is_reported_with_its_movement(tmp_path):
+def test_vertically_moved_shape_is_reported_as_spacing(tmp_path):
     base_to_target, target_to_base = both_ways(tmp_path, Screen(), Screen(icon=(16, 168, 40, 40)))
-    assert [f.details.get("moved") for f in base_to_target.open_findings] == [[0, 8]]
-    assert [f.details.get("moved") for f in target_to_base.open_findings] == [[0, -8]]
+    assert [f.details["shift"] for f in base_to_target.open_findings if f.check == "spacing"] == [8.0]
+    assert [f.details["shift"] for f in target_to_base.open_findings if f.check == "spacing"] == [-8.0]
 
 
-def test_resized_shape_is_reported(tmp_path):
+def test_horizontally_moved_shape_is_reported_with_its_movement(tmp_path):
+    base_to_target, _ = both_ways(tmp_path, Screen(), Screen(icon=(24, 160, 40, 40)))
+    assert [f.details.get("moved") for f in base_to_target.open_findings if f.check == "pixels"] == [[8, 0]]
+
+
+def test_taller_shape_is_reported_as_spacing(tmp_path):
     for result in both_ways(tmp_path, Screen(), Screen(card=(16, 16, 168, 86))):
+        assert "spacing" in checks(result)
+
+
+def test_wider_shape_is_reported(tmp_path):
+    for result in both_ways(tmp_path, Screen(), Screen(card=(16, 16, 174, 80))):
         assert "pixels" in checks(result)
 
 
-def test_whole_content_shift_is_reported(tmp_path):
-    for result in both_ways(tmp_path, Screen(), Screen(shift=(0, 8))):
-        assert {"pixels", "text_position", "control_position"} <= checks(result)
+def test_whole_content_shift_is_reported_once(tmp_path):
+    base_to_target, target_to_base = both_ways(tmp_path, Screen(), Screen(shift=(0, 8)))
+    assert [(f.check, f.details.get("shift")) for f in base_to_target.open_findings] == [("spacing", 8.0)]
+    assert [(f.check, f.details.get("shift")) for f in target_to_base.open_findings] == [("spacing", -8.0)]
 
 
 def test_corner_radius_change_is_reported(tmp_path):
@@ -95,7 +106,7 @@ def test_text_checks(tmp_path, as_mask):
     assert "text_color" in checks(compare(a, b, Tolerance()))
     a, b = pair(tmp_path / "2", base, base.but(title_size=22))
     assert "text_size" in checks(compare(a, b, Tolerance()))
-    a, b = pair(tmp_path / "3", base, base.but(title_at=(16, 116)))
+    a, b = pair(tmp_path / "3", base, base.but(title_at=(22, 110)))
     assert "text_position" in checks(compare(a, b, Tolerance()))
 
 
@@ -160,3 +171,48 @@ def test_approval_does_not_hide_a_new_difference_elsewhere(tmp_path):
     approvals.apply(store, [result], Tolerance())
     assert len(result.open_findings) == 1
     assert result.open_findings[0].check == "pixels"
+
+
+def _stack(tmp_path: Path, name: str, gaps: list[int], columns: bool = False):
+    """Bars stacked with the given gaps (in pixels at 3x); optionally a second
+    column on the right whose bars do not move."""
+    from PIL import Image, ImageDraw
+
+    from twinshot.model import Capture
+
+    image = Image.new("RGB", (600, 960), "#F4F5FA")
+    draw = ImageDraw.Draw(image)
+    y = 30
+    for gap in gaps:
+        draw.rectangle([30, y, 280 if columns else 570, y + 60], fill="#1A73E8")
+        y += 60 + gap
+    if columns:
+        for i in range(len(gaps)):
+            draw.rectangle([320, 30 + i * 90, 570, 90 + i * 90], fill="#E8710A")
+    directory = tmp_path / name / "screen"
+    directory.mkdir(parents=True)
+    image.save(directory / "screenshot.png")
+    Capture("screen", "synthetic", 3, (200, 320), directory / "screenshot.png").save(directory)
+    return Capture.load(directory)
+
+
+def test_fractional_drift_is_absorbed(tmp_path):
+    # One extra pixel (1/3dp) of space after every bar: 3dp in total.
+    a = _stack(tmp_path, "a", [30] * 9)
+    b = _stack(tmp_path, "b", [31] * 9)
+    for result in (compare(a, b, Tolerance()), compare(b, a, Tolerance())):
+        assert result.passed, [f.message for f in result.findings]
+
+
+def test_extra_space_is_reported_once_where_it_is(tmp_path):
+    a = _stack(tmp_path, "a", [30] * 9)
+    b = _stack(tmp_path, "b", [30, 30, 30, 42, 30, 30, 30, 30, 30])
+    findings = compare(a, b, Tolerance()).open_findings
+    assert [(f.check, f.details["shift"]) for f in findings] == [("spacing", 4.0)]
+    assert 110 <= findings[0].base.y <= 130
+
+
+def test_one_column_drifting_alone_is_not_hidden(tmp_path):
+    a = _stack(tmp_path, "a", [30] * 9, columns=True)
+    b = _stack(tmp_path, "b", [33] * 9, columns=True)
+    assert not compare(a, b, Tolerance()).passed

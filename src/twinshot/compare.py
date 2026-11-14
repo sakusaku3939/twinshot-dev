@@ -2,6 +2,9 @@
 
 Pass/fail uses no structure at all:
 
+0. **Align rows.** Rows of plain space that one platform has more of are
+   absorbed (see ``align``), so fractional text heights do not add up down
+   the screen. Shifts larger than 1dp/pt are reported as ``spacing``.
 1. **Mask.** Text (element frames, or the glyph mask from rendering twice)
    and platform controls of *both* sides are masked on both images.
 2. **One pixel rule.** At screenshot resolution, a pixel differs when its
@@ -24,10 +27,13 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from dataclasses import replace
+
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
+from .align import align_rows, stretches
 from .config import Tolerance
 from .imaging import delta_e, lab_to_hex, load_screenshot, rgb8_to_lab
 from .model import NATIVE_KINDS, Capture, Element, Rect
@@ -40,6 +46,9 @@ MOVE_SEARCH = 8
 """How far (dp) a differing area is shifted to find out whether it moved."""
 WORD_GAP = 3
 """Glyphs closer than this (dp) on the same line form one text."""
+SPACING_LIMIT = 1.0
+"""Vertical shifts (dp) absorbed by row alignment up to this size are platform
+rounding; larger ones are reported as a spacing difference."""
 MASK_TEXT, MASK_NATIVE = 1, 2
 EIGHT = np.ones((3, 3), dtype=bool)
 
@@ -53,6 +62,9 @@ class Side:
     """Full-resolution CIELAB."""
     logical: np.ndarray
     """CIELAB at 1px per dp/pt."""
+    elements: list[Element]
+    glyphs: np.ndarray | None
+    """Full-resolution glyph mask from the capture's ``text_mask``."""
 
     @property
     def scale(self) -> int:
@@ -90,6 +102,8 @@ class Result:
     name: str
     base: Side
     target: Side
+    aligned: Side
+    """The target with its rows aligned to the base; what was compared."""
     findings: list[Finding]
     mask: np.ndarray
     """Logical-resolution mask: MASK_TEXT, MASK_NATIVE or 0 (compared)."""
@@ -115,7 +129,40 @@ class Result:
 
 def prepare(capture: Capture) -> Side:
     rgb, logical = load_screenshot(capture.screenshot, capture.size)
-    return Side(capture, rgb, rgb8_to_lab(rgb), logical)
+    glyphs = None
+    if capture.text_mask is not None:
+        glyphs = np.asarray(Image.open(capture.text_mask).convert("L")) > 0
+        if glyphs.shape != rgb.shape[:2]:
+            raise ValueError(f"{capture.text_mask}: size {glyphs.shape[::-1]} differs from the screenshot")
+    return Side(capture, rgb, rgb8_to_lab(rgb), logical, list(capture.elements), glyphs)
+
+
+def _warp(side: Side, rows: np.ndarray) -> Side:
+    """The side with its rows rearranged (``rows[i]`` becomes row ``i``)."""
+    scale = side.scale
+    rgb = side.rgb[rows]
+    height, width = side.shape
+    logical = rgb8_to_lab(np.asarray(Image.fromarray(rgb).resize((width, height), Image.Resampling.BOX), dtype=np.uint8))
+
+    def moved(y: float) -> float:
+        return float(np.searchsorted(rows, y * scale)) / scale
+
+    elements = [
+        Element(e.kind, Rect(e.frame.x, moved(e.frame.y), e.frame.w, moved(e.frame.y + e.frame.h) - moved(e.frame.y)), e.text)
+        for e in side.elements
+    ]
+    glyphs = side.glyphs[rows] if side.glyphs is not None else None
+    return Side(side.capture, rgb, side.lab[rows], logical, elements, glyphs)
+
+
+def _unwarp(rect: Rect | None, rows: np.ndarray, scale: int) -> Rect | None:
+    """A rect in aligned target coordinates, in the target's own coordinates."""
+    if rect is None:
+        return None
+    last = len(rows) - 1
+    top = rows[min(max(math.floor(rect.y * scale), 0), last)]
+    bottom = rows[min(max(math.ceil((rect.y + rect.h) * scale) - 1, 0), last)] + 1
+    return Rect(rect.x, top / scale, rect.w, (bottom - top) / scale)
 
 
 def compare(base_capture: Capture, target_capture: Capture, tol: Tolerance) -> Result:
@@ -129,9 +176,12 @@ def compare(base_capture: Capture, target_capture: Capture, tol: Tolerance) -> R
             None,
         )
         empty = np.zeros(base.shape, dtype=bool)
-        return Result(base_capture.name, base, target, [finding], empty.astype(np.uint8), empty)
+        return Result(base_capture.name, base, target, target, [finding], empty.astype(np.uint8), empty)
 
     scale = base.scale
+    base_masked = _own_controls(base)
+    rows = align_rows(base.lab, target.lab, base_masked, _own_controls(target), scale)
+    original, target = target, _warp(target, rows)
     text, native, text_regions = _masks(base, target)
     excluded = text | native
     bad = (np.maximum(outside_range(base.lab, target.lab, scale), outside_range(target.lab, base.lab, scale)) > tol.color_delta_e)
@@ -140,12 +190,37 @@ def compare(base_capture: Capture, target_capture: Capture, tol: Tolerance) -> R
     logical_mask = np.zeros(base.shape, dtype=np.uint8)
     logical_mask[_to_logical(text, scale)] = MASK_TEXT
     logical_mask[_to_logical(native, scale) & (logical_mask == 0)] = MASK_NATIVE
-    texts = [e for side in (base, target) for e in side.capture.elements if e.kind == "text" and e.text]
+    texts = [e for side in (base, target) for e in side.elements if e.kind == "text" and e.text]
 
-    findings = _pixel_findings(base, target, bad, _to_logical(excluded, scale), texts, tol)
+    findings = _spacing_findings(base, rows, base_masked, texts)
+    findings += _pixel_findings(base, target, bad, _to_logical(excluded, scale), texts, tol)
     findings += _text_findings(base, target, text_regions, texts, tol)
     findings += _control_findings(base, target, tol)
-    return Result(base_capture.name, base, target, findings, logical_mask, _to_logical(bad, scale))
+    for finding in findings:
+        finding.target = _unwarp(finding.target, rows, scale)
+    return Result(base_capture.name, base, original, target, findings, logical_mask, _to_logical(bad, scale))
+
+
+def _spacing_findings(base: Side, rows: np.ndarray, base_masked: np.ndarray, texts: list[Element]) -> list[Finding]:
+    findings = []
+    width = base.shape[1]
+    for y, shift in stretches(rows, base.lab, base_masked, base.scale, SPACING_LIMIT):
+        rect = Rect(0, y, width, 1)
+        below = [t for t in texts if t.frame.y >= y]
+        near = f' above "{min(below, key=lambda t: t.frame.y).text}"' if below else ""
+        label = f"spacing at y={y:.0f}{near}"
+        direction = "more" if shift > 0 else "less"
+        findings.append(
+            Finding(
+                "spacing",
+                label,
+                f"the target has {abs(shift):.1f} dp {direction} vertical space at y={y:.0f}{near}",
+                rect,
+                rect,
+                {"shift": shift},
+            )
+        )
+    return findings
 
 
 # --------------------------------------------------------------------------
@@ -175,20 +250,28 @@ def _masks(base: Side, target: Side) -> tuple[np.ndarray, np.ndarray, np.ndarray
     native = np.zeros(shape, dtype=bool)
     regions = np.zeros(base.shape, dtype=bool)
     for side in (base, target):
-        for element in side.capture.elements:
+        for element in side.elements:
             if element.kind in NATIVE_KINDS:
                 native[_rect_pixels(element.frame, scale, shape, pad=scale)] = True
             else:
                 text[_rect_pixels(element.frame, scale, shape, pad=scale)] = True
                 regions[_rect_pixels(element.frame, 1, base.shape, pad=0)] = True
-        if side.capture.text_mask is not None:
-            glyphs = np.asarray(Image.open(side.capture.text_mask).convert("L")) > 0
-            if glyphs.shape != shape:
-                raise ValueError(f"{side.capture.text_mask}: size {glyphs.shape[::-1]} differs from the screenshot")
+        if side.glyphs is not None:
+            glyphs = side.glyphs
             text |= ndi.binary_dilation(glyphs, structure=np.ones((2 * scale + 1, 2 * scale + 1), dtype=bool))
             # Join glyphs along the line only, so stacked texts stay apart.
             regions |= ndi.binary_dilation(_to_logical(glyphs, scale), structure=np.ones((1, 2 * WORD_GAP + 1), dtype=bool))
     return text, native, regions
+
+
+def _own_controls(side: Side) -> np.ndarray:
+    """Platform controls of one side, grown by 1dp, at screenshot resolution."""
+    shape = side.rgb.shape[:2]
+    mask = np.zeros(shape, dtype=bool)
+    for element in side.elements:
+        if element.kind in NATIVE_KINDS:
+            mask[_rect_pixels(element.frame, side.scale, shape, pad=side.scale)] = True
+    return mask
 
 
 def _to_logical(mask: np.ndarray, scale: int) -> np.ndarray:
@@ -409,6 +492,11 @@ def _text_findings(base: Side, target: Side, text: np.ndarray, texts: list[Eleme
             findings.append(Finding("text_extra", label, f"{label} is only drawn in the target", None, b.rect))
             continue
         dw, dh = b.rect.w - a.rect.w, b.rect.h - a.rect.h
+        if a.lines > 1 or b.lines > 1:
+            # Where a paragraph wraps is the platform's line breaking (e.g.
+            # Japanese breaks per character on Android and per word on iOS),
+            # so its line widths are not compared; height and lines are.
+            dw = 0.0
         if abs(dw) > tol.size or abs(dh) > tol.size:
             findings.append(
                 Finding("text_size", label, f"{label} is drawn {dw:+.1f} wider and {dh:+.1f} taller", a.rect, b.rect, {"delta": [round(dw, 2), round(dh, 2)]})
@@ -453,8 +541,8 @@ def _aligned_delta(pos_a: float, size_a: float, pos_b: float, size_b: float) -> 
 
 
 def _control_findings(base: Side, target: Side, tol: Tolerance) -> list[Finding]:
-    controls_a = [e for e in base.capture.elements if e.kind in NATIVE_KINDS]
-    controls_b = [e for e in target.capture.elements if e.kind in NATIVE_KINDS]
+    controls_a = [e for e in base.elements if e.kind in NATIVE_KINDS]
+    controls_b = [e for e in target.elements if e.kind in NATIVE_KINDS]
     candidates = sorted(
         (math.dist(a.frame.center, b.frame.center), i, j)
         for i, a in enumerate(controls_a)
