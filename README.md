@@ -176,8 +176,12 @@ min_cluster_area = 6.0  # dp²
 
 ## Limitations
 
-- Validated on one screen pair (see [`examples/`](examples/)). Photos,
-  gradients and shadows may split into unstable boxes; not yet measured.
+- Validated on one rendered screen pair (see [`examples/`](examples/)).
+  [`tests/test_patterns.py`](tests/test_patterns.py) draws 15 synthetic screen
+  patterns twice with a small rendering perturbation. 7 pass; 8 are known
+  failures, marked in the test with the reason: 1dp dividers and borders,
+  a dialog over a dimmed screen, shadows with a different blur, gradients and
+  photos.
 - A box whose size differs is compared by size and fill color only; its
   pixels are compared once the size matches.
 - Boxes are named after nearby text and their position, not after
