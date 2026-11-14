@@ -59,20 +59,22 @@ overlays are all handled the same way.
      test font (same metrics, no outlines). Only glyph pixels change, and
      they become a text mask. Controls are found in the rendered view
      hierarchy by UIKit class (`UISwitch`, `UISlider`, ...).
-3. **Align rows.** What drift is left (fractional font sizes, custom line
-   heights) is absorbed row by row: a row of plain space that repeats the
-   row above may be skipped on either side, one pixel at a time; rows with
-   content always have to match. A shift of more than 1dp is reported as a
-   `spacing` finding at the place it happens, instead of everything below
-   it differing.
-4. **Mask.** Text and controls of *both* sides are masked on both images.
-5. **Compare pixels.** At screenshot resolution, a pixel differs when its
+3. **Mask.** Text and controls of *both* sides are masked on both images.
+4. **Compare pixels.** At screenshot resolution, a pixel differs when its
    color lies outside the range of colors within 1dp on the other image by
    more than `color_delta_e`, checked both ways. Anti-aliased edges are
    blends of their neighbors and fall inside that range; a recolored fill, a
    1dp line or a moved shape does not.
-6. **Fail on areas.** The screen fails when connected differing pixels reach
-   `min_cluster_area`.
+5. **Fail on areas.** The screen fails when connected differing pixels reach
+   `min_cluster_area`. Pass/fail ends here: nothing after this step can turn
+   a failing screen into a passing one.
+6. **Align rows (failing screens only).** To explain the failure, the
+   target's rows are aligned to the base: a row of plain space that repeats
+   the row above may be skipped on either side, one pixel at a time; rows
+   with content always have to match. Then the screen is compared again. A
+   place with more or less vertical space becomes one `spacing` finding
+   instead of everything below it differing, and many small steps that add
+   up (every list item slightly taller) become one gradual `spacing` finding.
 7. **Explain.** Nearby differing areas become one finding with its position,
    both colors, the nearest text, and, when shifting the area makes it
    match, how far it moved. Masked text is checked per text: drawn on both
@@ -173,7 +175,7 @@ CODEOWNERS).
 | Check | Meaning |
 |---|---|
 | `pixels` | Connected differing pixels reach `min_cluster_area`. Reports both colors and, if shifting explains it, `moved` |
-| `spacing` | The target has more or less vertical space at a place, by more than 1dp (`shift`) |
+| `spacing` | The target has more or less vertical space at a place, by more than 1dp (`shift`); or its content drifts by more than 1dp in smaller steps (`gradual`) |
 | `text_missing` / `text_extra` | A line of text is drawn on one side only |
 | `text_size` / `text_position` | Drawn text differs in size or position |
 | `text_color` / `text_lines` | Ink color or line count differs |
@@ -200,8 +202,9 @@ min_cluster_area = 6.0  # dp²
   synthetic screen patterns ([`tests/test_patterns.py`](tests/test_patterns.py)).
 - Two columns side by side that drift apart independently (e.g. fractional
   font sizes in one column) cannot be aligned and are reported.
-- Fractional font sizes: lines come out about 0.15dp per character wider on
-  one platform, which is reported for long lines.
+- Fractional font sizes: line heights do not come out in whole pixels, so
+  long screens drift (reported as gradual spacing), and lines come out about
+  0.15dp per character wider on one platform. Use whole sizes in tests.
 - The test font's line metrics assume 3x rendering.
 - Strings are not compared on iOS (the blank-font render shows where text
   is, not what it says); a reworded label of about the same width passes.

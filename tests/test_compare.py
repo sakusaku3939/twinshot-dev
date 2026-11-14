@@ -196,12 +196,16 @@ def _stack(tmp_path: Path, name: str, gaps: list[int], columns: bool = False):
     return Capture.load(directory)
 
 
-def test_fractional_drift_is_absorbed(tmp_path):
-    # One extra pixel (1/3dp) of space after every bar: 3dp in total.
+@pytest.mark.parametrize("extra", [1, 3], ids=["third-dp", "one-dp"])
+def test_gradual_drift_fails_and_is_reported_once(tmp_path, extra):
+    # Every bar is followed by a little more space: each step is too small
+    # to report, but they add up down the screen.
     a = _stack(tmp_path, "a", [30] * 9)
-    b = _stack(tmp_path, "b", [31] * 9)
-    for result in (compare(a, b, Tolerance()), compare(b, a, Tolerance())):
-        assert result.passed, [f.message for f in result.findings]
+    b = _stack(tmp_path, "b", [30 + extra] * 9)
+    for result, sign in ((compare(a, b, Tolerance()), 1), (compare(b, a, Tolerance()), -1)):
+        (finding,) = result.open_findings
+        assert finding.check == "spacing" and finding.details["gradual"]
+        assert finding.details["shift"] * sign > 1.0
 
 
 def test_extra_space_is_reported_once_where_it_is(tmp_path):

@@ -62,8 +62,8 @@ example's code): the same design on both sides, so 0 findings is right.
 | 12 paragraphs of different lengths | 0 |
 | Two columns of different heights | 0 |
 | Text followed by a shape on the same line | 0 |
-| List with fractional font sizes (13.5 / 15.5) | 12: titles drawn about 2.7dp wider |
-| Two columns with fractional font sizes | 19: the left column drifts on its own |
+| List with fractional font sizes (13.5 / 15.5) | 13: the content drifts 12dp down in small steps; titles drawn about 2.7dp wider |
+| Two columns with fractional font sizes | 20: the left column drifts on its own |
 
-With the unadjusted font, the long screen drifted by up to 7.3dp and showed 75
-findings before row alignment and the per-text checks.
+With the unadjusted font, the long screen drifted by up to 7.3dp, a pixel
+per paragraph.

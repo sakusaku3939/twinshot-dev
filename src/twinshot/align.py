@@ -120,28 +120,56 @@ def align_rows(base: np.ndarray, target: np.ndarray, base_masked: np.ndarray, ta
     return np.clip(rows, 0, height - 1)
 
 
+def _groups(rows: np.ndarray, scale: int) -> tuple[np.ndarray, list[tuple[int, int]]]:
+    """Per-row offset increments (dp) and the groups of rows where the offset
+    changes, changes closer than 4dp counting as one group."""
+    offset = (rows - np.arange(len(rows))) / scale
+    increments = np.diff(offset, prepend=0.0)
+    changes = np.nonzero(increments)[0]
+    if len(changes) == 0:
+        return increments, []
+    split = np.split(changes, np.nonzero(np.diff(changes) > 4 * scale)[0] + 1)
+    return increments, [(int(group[0]), int(group[-1])) for group in split]
+
+
 def stretches(rows: np.ndarray, base: np.ndarray, base_masked: np.ndarray, scale: int, limit: float) -> list[tuple[float, float]]:
     """Places where the target's content shifts by more than ``limit`` dp
     relative to the base, as (y in base dp, shift in dp).
 
-    Shifts closer than 4dp to each other count as one. Many small shifts far
-    apart (a fraction of a pixel per text) are what alignment absorbs and are
-    not reported. Shifts below the base's last content row are left out:
-    there alignment only decides how trailing space lines up.
+    Shifts closer than 4dp to each other count as one. Smaller shifts far
+    apart are left to ``gradual``. Shifts below the base's last content row
+    are left out: there alignment only decides how trailing space lines up.
     """
-    offset = (rows - np.arange(len(rows))) / scale
-    content = np.nonzero(~_repeats(base, base_masked))[0]
-    last = int(content.max()) if len(content) else 0
-    changes = np.nonzero(np.diff(offset))[0] + 1
-    found: list[tuple[float, float]] = []
-    if len(changes) == 0:
-        return found
-    groups = np.split(changes, np.nonzero(np.diff(changes) > 4 * scale)[0] + 1)
-    for group in groups:
-        start, end = int(group[0]), int(group[-1])
-        if start >= last:
-            continue
-        shift = float(offset[end] - offset[max(start - 1, 0)]) if start else float(offset[end])
-        if abs(shift) > limit:
+    increments, groups = _groups(rows, scale)
+    last = _last_content(base, base_masked)
+    found = []
+    for start, end in groups:
+        shift = float(increments[start : end + 1].sum())
+        if start < last and abs(shift) > limit:
             found.append((round(start / scale, 1), round(shift, 2)))
     return found
+
+
+def _last_content(base: np.ndarray, base_masked: np.ndarray) -> int:
+    content = np.nonzero(~_repeats(base, base_masked))[0]
+    return int(content.max()) if len(content) else 0
+
+
+def gradual(rows: np.ndarray, base: np.ndarray, base_masked: np.ndarray, scale: int, limit: float) -> tuple[float, float, float] | None:
+    """Drift built up from shifts too small to report one by one (e.g. every
+    list row 1dp taller), as (first y, y of the largest drift, drift) in dp,
+    when it exceeds ``limit``. Shifts that ``stretches`` reports are left out.
+    """
+    increments, groups = _groups(rows, scale)
+    last = _last_content(base, base_masked)
+    for start, end in groups:
+        if start < last and abs(increments[start : end + 1].sum()) > limit:
+            increments[start : end + 1] = 0
+    residual = np.cumsum(increments)[: last + 1]
+    if len(residual) == 0:
+        return None
+    worst = int(np.argmax(np.abs(residual)))
+    if abs(residual[worst]) <= limit:
+        return None
+    first = int(np.argmax(residual != 0))
+    return round(first / scale, 1), round(worst / scale, 1), round(float(residual[worst]), 2)

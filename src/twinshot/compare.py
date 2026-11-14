@@ -2,9 +2,6 @@
 
 Pass/fail uses no structure at all:
 
-0. **Align rows.** Rows of plain space that one platform has more of are
-   absorbed (see ``align``), so fractional text heights do not add up down
-   the screen. Shifts larger than 1dp/pt are reported as ``spacing``.
 1. **Mask.** Text (element frames, or the glyph mask from rendering twice)
    and platform controls of *both* sides are masked on both images.
 2. **One pixel rule.** At screenshot resolution, a pixel differs when its
@@ -14,6 +11,11 @@ Pass/fail uses no structure at all:
    an added line or a moved shape does not.
 3. **Areas.** The screen fails when connected differing pixels reach
    ``min_cluster_area``.
+
+Row alignment only explains: when the screen fails, the target's rows are
+aligned to the base (see ``align``) and compared again, so a place with more
+or less vertical space is reported once as ``spacing`` instead of
+everything below it differing. Alignment never makes a failing screen pass.
 
 Everything else only explains: nearby differing areas are grouped into one
 finding, named after nearby text, with both colors and, when shifting the
@@ -33,7 +35,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-from .align import align_rows, stretches
+from .align import align_rows, gradual, stretches
 from .config import Tolerance
 from .imaging import delta_e, lab_to_hex, load_screenshot, rgb8_to_lab
 from .model import NATIVE_KINDS, Capture, Element, Rect
@@ -178,17 +180,20 @@ def compare(base_capture: Capture, target_capture: Capture, tol: Tolerance) -> R
         empty = np.zeros(base.shape, dtype=bool)
         return Result(base_capture.name, base, target, target, [finding], empty.astype(np.uint8), empty)
 
-    # Aligning rows is the costliest step and changes nothing when the
-    # screens already match as they are, so it only runs when they do not.
+    # Pass/fail comes from the screens as they are. Row alignment only runs
+    # for a failing screen, to explain where vertical space differs.
     identity = np.arange(base.rgb.shape[0])
-    result = _compare_rows(base_capture.name, base, target, identity, None, tol)
-    if not result.findings:
-        return result
+    judged = _compare_rows(base_capture.name, base, target, identity, None, tol)
+    if not judged.findings:
+        return judged
     base_masked = _own_controls(base)
     rows = align_rows(base.lab, target.lab, base_masked, _own_controls(target), base.scale)
     if np.array_equal(rows, identity):
-        return result
-    return _compare_rows(base_capture.name, base, target, rows, base_masked, tol)
+        return judged
+    explained = _compare_rows(base_capture.name, base, target, rows, base_masked, tol)
+    # Alignment can absorb what failed the screen (differences under 1dp at
+    # each place); then the unaligned findings are the explanation.
+    return explained if explained.findings else judged
 
 
 def _compare_rows(
@@ -220,7 +225,24 @@ def _compare_rows(
 def _spacing_findings(base: Side, rows: np.ndarray, base_masked: np.ndarray, texts: list[Element]) -> list[Finding]:
     findings = []
     width = base.shape[1]
-    for y, shift in stretches(rows, base.lab, base_masked, base.scale, SPACING_LIMIT):
+    reported = stretches(rows, base.lab, base_masked, base.scale, SPACING_LIMIT)
+    drift = gradual(rows, base.lab, base_masked, base.scale, SPACING_LIMIT)
+    if drift is not None:
+        first, worst, shift = drift
+        rect = Rect(0, first, width, max(worst - first, 1))
+        direction = "down" if shift > 0 else "up"
+        findings.append(
+            Finding(
+                "spacing",
+                f"gradual spacing from y={first:.0f}",
+                f"the target's content drifts {direction} by {abs(shift):.1f} dp between y={first:.0f} and y={worst:.0f}, "
+                f"in steps under {SPACING_LIMIT:g} dp each (e.g. every item slightly taller)",
+                rect,
+                rect,
+                {"shift": shift, "gradual": True},
+            )
+        )
+    for y, shift in reported:
         rect = Rect(0, y, width, 1)
         below = [t for t in texts if t.frame.y >= y]
         near = f' above "{min(below, key=lambda t: t.frame.y).text}"' if below else ""
