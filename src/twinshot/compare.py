@@ -242,9 +242,12 @@ def _box_label(box: Box, texts: list[Text]) -> str:
         return f'box containing "{inside[0].text}"'
     if not texts:
         return f"box at {box.rect.to_list()}"
+    # Prefer text in the same parent box, so a box is named after its neighbors.
+    siblings = [t for t in texts if box.parent.parent is None or _contains(box.parent, t.frame.center)] or texts
     cx, cy = box.rect.center
-    nearest = min(texts, key=lambda t: math.dist(t.frame.center, (cx, cy)))
-    return f'box near "{nearest.text}"'
+    nearest = min(siblings, key=lambda t: math.dist(t.frame.center, (cx, cy)))
+    x, y, w, h = (round(v) for v in box.rect.to_list())
+    return f'box near "{nearest.text}" at ({x}, {y}) {w}x{h}'
 
 
 def _contains(box: Box, point: tuple[float, float]) -> bool:
