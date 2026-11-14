@@ -38,7 +38,7 @@ from scipy import ndimage as ndi
 from .align import align_rows, gradual, stretches
 from .config import Tolerance
 from .imaging import delta_e, lab_to_hex, load_screenshot, rgb8_to_lab
-from .model import NATIVE_KINDS, Capture, Element, Rect
+from .model import NATIVE_KINDS, Capture, Component, Element, Rect
 
 INK_DELTA_E = 20.0
 """ΔE from a text's background above which a pixel counts as glyph ink."""
@@ -48,6 +48,15 @@ MOVE_SEARCH = 8
 """How far (dp) a differing area is shifted to find out whether it moved."""
 WORD_GAP = 3
 """Glyphs closer than this (dp) on the same line form one text."""
+SHAPE_SHARE = 0.05
+"""Differing areas too small to fail on their own still fail when together
+they cover this share of the shape they are on (a small icon drawn larger)."""
+SHAPE_MIN_AREA = 2.0
+"""Smallest total differing area (dp²) the shape share applies to."""
+SHAPE_MARGIN = 12
+"""How far (dp) around a differing area its shape is looked for."""
+SHAPE_DELTA_E = 10.0
+"""ΔE from the local background above which a pixel belongs to a shape."""
 SPACING_LIMIT = 1.0
 """Vertical shifts (dp) absorbed by row alignment up to this size are platform
 rounding; larger ones are reported as a spacing difference."""
@@ -383,14 +392,16 @@ def _pixel_findings(
     if count == 0:
         return []
     areas = ndi.sum(bad, labels, range(1, count + 1)) / scale**2
-    kept = np.isin(labels, np.nonzero(areas >= tol.min_cluster_area)[0] + 1)
+    failing = set((np.nonzero(areas >= tol.min_cluster_area)[0] + 1).tolist())
+    shapes = _small_on_shape(base, target, labels, areas, excluded, tol)
+    findings = [_shape_finding(base, target, labels, rect, indices, area, total, texts) for rect, (indices, area, total) in shapes.items()]
+    kept = np.isin(labels, list(failing))
     if not kept.any():
-        return []
+        return findings
     # Group nearby areas: one shifted card shows up as two edges.
     grouped, groups = ndi.label(
         ndi.binary_dilation(kept, structure=EIGHT, iterations=GROUP_GAP * scale // 2), structure=EIGHT
     )
-    findings = []
     for index, part in enumerate(ndi.find_objects(grouped), start=1):
         pixels = kept[part] & (grouped[part] == index)
         ys, xs = np.nonzero(pixels)
@@ -402,7 +413,7 @@ def _pixel_findings(
         selected = pixels[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
         color_a = lab_to_hex(np.median(base.lab[window][selected], axis=0))
         color_b = lab_to_hex(np.median(target.lab[window][selected], axis=0))
-        label = _area_label(rect, texts)
+        label = _area_label(rect, texts, _components(base, target))
         details = {"area": round(area, 1), "base_color": color_a, "target_color": color_b}
         message = f"{label} differs over {area:.0f} dp² ({color_a} → {color_b})"
         moved = _movement(base, target, excluded, rect, tol)
@@ -410,10 +421,15 @@ def _pixel_findings(
             details["moved"] = list(moved)
             message += f"; it matches when moved by ({moved[0]:+d}, {moved[1]:+d})"
         findings.append(Finding("pixels", label, message, rect, rect, details))
-    return _merge_moves(findings, texts)
+    return _merge_moves(findings, texts, _components(base, target))
 
 
-def _merge_moves(findings: list[Finding], texts: list[Element]) -> list[Finding]:
+def _components(base: Side, target: Side) -> list[Component]:
+    """The side that recorded components (Android) names the findings."""
+    return base.capture.components or target.capture.components
+
+
+def _merge_moves(findings: list[Finding], texts: list[Element], components: list[Component]) -> list[Finding]:
     """One moved shape leaves two differing areas (where it was and where it is)
     that both match after the same shift: report them as one finding."""
     merged: list[Finding] = []
@@ -436,7 +452,7 @@ def _merge_moves(findings: list[Finding], texts: list[Element]) -> list[Finding]
         x0, y0 = min(a.x, b.x), min(a.y, b.y)
         rect = Rect(x0, y0, max(a.x + a.w, b.x + b.w) - x0, max(a.y + a.h, b.y + b.h) - y0)
         area = partner.details["area"] + finding.details["area"]
-        label = _area_label(rect, texts)
+        label = _area_label(rect, texts, components)
         partner.label, partner.base, partner.target = label, rect, rect
         partner.details["area"] = round(area, 1)
         partner.message = (
@@ -450,6 +466,110 @@ def _gap(a: Rect, b: Rect) -> float:
     dx = max(b.x - (a.x + a.w), a.x - (b.x + b.w), 0)
     dy = max(b.y - (a.y + a.h), a.y - (b.y + b.h), 0)
     return max(dx, dy)
+
+
+def _small_on_shape(
+    base: Side, target: Side, labels: np.ndarray, areas: np.ndarray, excluded: np.ndarray, tol: Tolerance
+) -> dict[tuple[int, int, int, int], tuple[list[int], float, float]]:
+    """Shapes on which differing areas below ``min_cluster_area`` together
+    cover at least ``SHAPE_SHARE`` of the shape, as
+    {shape bounds (x0, y0, x1, y1) in dp: (labels, shape area, differing area)}.
+
+    The shape is what is drawn around the area on either side (pixels that
+    differ from the local background), so a small icon drawn a size larger
+    fails even though each differing sliver is small. Shapes larger than the
+    search window (cards, photos) are left to ``min_cluster_area``.
+    """
+    scale = base.scale
+    height, width = base.shape
+    small = [i + 1 for i, area in enumerate(areas) if area < tol.min_cluster_area]
+    if not small:
+        return {}
+    parts = ndi.find_objects(labels)
+    totals: dict[tuple[int, int, int, int], list[int]] = {}
+    shape_area: dict[tuple[int, int, int, int], float] = {}
+    for index in small:
+        found = _shape_around(base, target, parts[index - 1], excluded)
+        if found is None:
+            continue
+        key, area = found
+        totals.setdefault(key, []).append(index)
+        shape_area[key] = max(shape_area.get(key, 0.0), area)
+    failing = {}
+    for key, indices in totals.items():
+        total = float(sum(areas[i - 1] for i in indices))
+        if total >= SHAPE_MIN_AREA and total >= SHAPE_SHARE * shape_area[key]:
+            failing[key] = (indices, shape_area[key], total)
+    return failing
+
+
+def _shape_finding(
+    base: Side, target: Side, labels: np.ndarray, bounds: tuple[int, int, int, int], indices: list[int],
+    shape_area: float, total: float, texts: list[Element],
+) -> Finding:
+    x0, y0, x1, y1 = bounds
+    rect = Rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
+    pixels = np.isin(labels, indices)
+    color_a = lab_to_hex(np.median(base.lab[pixels], axis=0))
+    color_b = lab_to_hex(np.median(target.lab[pixels], axis=0))
+    label = _area_label(rect, texts, _components(base, target)).replace("area at", "shape at", 1)
+    share = total / shape_area
+    return Finding(
+        "pixels",
+        label,
+        f"{label} differs over {total:.0f} dp², {share:.0%} of the shape ({color_a} → {color_b})",
+        rect,
+        rect,
+        {"area": round(total, 1), "shape_share": round(share, 3), "base_color": color_a, "target_color": color_b},
+    )
+
+
+def _shape_around(
+    base: Side, target: Side, part: tuple[slice, slice], excluded: np.ndarray
+) -> tuple[tuple[int, int, int, int], float] | None:
+    """Bounds and area (dp²) of the shape a differing area is on, or None
+    when there is none or it is larger than the search allows."""
+    scale = base.scale
+    height, width = base.shape
+    y0, x0 = part[0].start // scale, part[1].start // scale
+    y1, x1 = -(-part[0].stop // scale), -(-part[1].stop // scale)
+    for margin in (SHAPE_MARGIN, 2 * SHAPE_MARGIN, 4 * SHAPE_MARGIN):
+        wy0, wy1 = max(y0 - margin, 0), min(y1 + margin, height)
+        wx0, wx1 = max(x0 - margin, 0), min(x1 + margin, width)
+        window_a, window_b = base.logical[wy0:wy1, wx0:wx1], target.logical[wy0:wy1, wx0:wx1]
+        background = _dominant(window_a)
+        drawn = (delta_e(window_a, background) > SHAPE_DELTA_E) | (delta_e(window_b, background) > SHAPE_DELTA_E)
+        drawn &= ~excluded[wy0:wy1, wx0:wx1]
+        shapes, _ = ndi.label(drawn, structure=EIGHT)
+        near = shapes[max(y0 - wy0 - 1, 0) : y1 - wy0 + 1, max(x0 - wx0 - 1, 0) : x1 - wx0 + 1]
+        touching = set(np.unique(near).tolist()) - {0}
+        if not touching:
+            return None
+        shape = np.isin(shapes, list(touching))
+        # Reaching the window's edge (other than the screen's): look wider.
+        if (shape[0].any() and wy0 > 0) or (shape[-1].any() and wy1 < height) or (
+            shape[:, 0].any() and wx0 > 0
+        ) or (shape[:, -1].any() and wx1 < width):
+            continue
+        ys, xs = np.nonzero(shape)
+        key = (wx0 + int(xs.min()), wy0 + int(ys.min()), wx0 + int(xs.max()), wy0 + int(ys.max()))
+        return key, float(shape.sum())
+    return None
+
+
+def _component_at(point: tuple[float, float], components: list[Component]) -> Component | None:
+    inside = [c for c in components if _inside(point, c.frame)]
+    if not inside:
+        return None
+    # Smallest wins; among equal sizes the later (deeper) one.
+    return min(reversed(inside), key=lambda c: c.frame.w * c.frame.h)
+
+
+def _dominant(lab: np.ndarray) -> np.ndarray:
+    pixels = lab.reshape(-1, 3)
+    quantized = np.round(pixels / 2).astype(np.int32)
+    values, counts = np.unique(quantized, axis=0, return_counts=True)
+    return pixels[(quantized == values[counts.argmax()]).all(axis=1)].mean(axis=0)
 
 
 def _movement(base: Side, target: Side, excluded: np.ndarray, rect: Rect, tol: Tolerance) -> tuple[int, int] | None:
@@ -478,9 +598,14 @@ def _movement(base: Side, target: Side, excluded: np.ndarray, rect: Rect, tol: T
     return best
 
 
-def _area_label(rect: Rect, texts: list[Element]) -> str:
+def _area_label(rect: Rect, texts: list[Element], components: list[Component] = ()) -> str:
+    """Where an area is: the innermost app component containing its center
+    when the capture has components, otherwise the nearest text."""
     x, y, w, h = (round(v) for v in rect.to_list())
     position = f"area at ({x}, {y}) {w}x{h}"
+    component = _component_at(rect.center, components)
+    if component is not None:
+        return f"{position} in {component.describe()}"
     if not texts:
         return position
     cx, cy = rect.center
@@ -571,7 +696,7 @@ def _text_findings(base: Side, target: Side, text: np.ndarray, texts: list[Eleme
             )
         dx = _aligned_delta(a.rect.x, a.rect.w, b.rect.x, b.rect.w)
         dy = _aligned_delta(a.rect.y, a.rect.h, b.rect.y, b.rect.h)
-        if abs(dx) > tol.position or abs(dy) > tol.position:
+        if abs(dx) > tol.text_position or abs(dy) > tol.text_position:
             findings.append(
                 Finding("text_position", label, f"{label} is offset by ({dx:+.1f}, {dy:+.1f})", a.rect, b.rect, {"delta": [round(dx, 2), round(dy, 2)]})
             )
