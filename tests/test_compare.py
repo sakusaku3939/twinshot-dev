@@ -6,6 +6,7 @@ from screens import Screen, px, render
 from twinshot import approvals
 from twinshot.compare import compare
 from twinshot.config import Tolerance
+from twinshot.model import Rect
 
 
 def pair(tmp_path: Path, base: Screen, target: Screen):
@@ -220,3 +221,39 @@ def test_one_column_drifting_alone_is_not_hidden(tmp_path):
     a = _stack(tmp_path, "a", [30] * 9, columns=True)
     b = _stack(tmp_path, "b", [33] * 9, columns=True)
     assert not compare(a, b, Tolerance()).passed
+
+
+def _chevron(x, y, w, h, width=2):
+    return lambda d: d.line(px([x, y, x + w / 2, y + h, x + w, y]), fill="#4B30ED", width=width * 3)
+
+
+@pytest.mark.parametrize("larger", [False, True], ids=["same-icon", "icon-drawn-larger"])
+def test_small_icon_drawn_larger_is_reported(tmp_path, larger):
+    # Each differing sliver of a 14dp icon drawn a size larger is below
+    # min_cluster_area; together they are a large share of the icon.
+    base = Screen(extra=[_chevron(150, 250, 14, 7)])
+    target = Screen(extra=[_chevron(147, 248, 20, 10)] if larger else [_chevron(150, 250, 14, 7)])
+    for result in both_ways(tmp_path, base, target):
+        shares = [f.details.get("shape_share") for f in result.open_findings]
+        if larger:
+            assert shares and shares[0] >= 0.05
+        else:
+            assert result.passed, [f.message for f in result.findings]
+
+
+def test_text_one_and_a_half_dp_off_is_reported(tmp_path):
+    a, b = pair(tmp_path, Screen(), Screen(title_at=(17.5, 110)))
+    assert "text_position" in checks(compare(a, b, Tolerance()))
+
+
+def test_findings_are_named_after_app_components(tmp_path):
+    from twinshot.model import Component
+
+    a, b = pair(tmp_path, Screen(), Screen(card_color="#007AFF"))
+    a.components = [
+        Component("ProfileCard", "Profile.kt:40", Rect(16, 16, 168, 80), ["ProfileScreen"]),
+        Component("Box", "Profile.kt:44", Rect(16, 16, 168, 80), ["ProfileScreen", "ProfileCard"]),
+        Component("ProfileScreen", "Profile.kt:20", Rect(0, 0, 200, 320)),
+    ]
+    (finding,) = compare(a, b, Tolerance()).open_findings
+    assert "in Box (Profile.kt:44) in ProfileScreen > ProfileCard" in finding.message
