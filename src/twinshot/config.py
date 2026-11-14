@@ -10,7 +10,11 @@ from pathlib import Path
 @dataclass
 class Tolerance:
     position: float = 2.0
-    """Allowed position difference of drawn text and of controls, in dp/pt."""
+    """Allowed position difference of platform controls, in dp/pt (their
+    intrinsic sizes differ per platform)."""
+    text_position: float = 1.0
+    """Allowed position difference of drawn text, in dp/pt. With the shared
+    test font, matching text lands within 0.7dp."""
     size: float = 2.0
     """Allowed width/height difference of drawn text, in dp/pt."""
     color_delta_e: float = 3.0
