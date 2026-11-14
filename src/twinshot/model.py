@@ -63,6 +63,28 @@ class Element:
 
 
 @dataclass
+class Component:
+    """A composable or view called from the app's code, for naming findings."""
+
+    name: str
+    source: str
+    frame: Rect
+    path: list[str] = field(default_factory=list)
+    """Names of the app components it is inside, outermost first."""
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Component:
+        return cls(data["name"], data["source"], Rect.from_list(data["frame"]), list(data.get("path", [])))
+
+    def to_dict(self) -> dict:
+        return {"name": self.name, "source": self.source, "frame": self.frame.to_list(), "path": self.path}
+
+    def describe(self) -> str:
+        inside = f" in {' > '.join(self.path[-2:])}" if self.path else ""
+        return f"{self.name} ({self.source}){inside}"
+
+
+@dataclass
 class Capture:
     name: str
     platform: str
@@ -72,6 +94,7 @@ class Capture:
     elements: list[Element] = field(default_factory=list)
     text_mask: Path | None = None
     """Image whose non-black pixels are glyphs, at screenshot resolution."""
+    components: list[Component] = field(default_factory=list)
 
     @classmethod
     def load(cls, path: Path) -> Capture:
@@ -89,6 +112,7 @@ class Capture:
             screenshot=json_path.parent / data["screenshot"],
             elements=[Element.from_dict(e) for e in data.get("elements", [])],
             text_mask=json_path.parent / data["text_mask"] if data.get("text_mask") else None,
+            components=[Component.from_dict(c) for c in data.get("components", [])],
         )
 
     def save(self, directory: Path) -> Path:
@@ -104,6 +128,8 @@ class Capture:
         }
         if self.text_mask is not None:
             data["text_mask"] = self.text_mask.name
+        if self.components:
+            data["components"] = [c.to_dict() for c in self.components]
         out = directory / "capture.json"
         out.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return out
