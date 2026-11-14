@@ -28,9 +28,9 @@ class CaptureTest {
     private val out = File(System.getProperty("twinshot.out")!!)
     private val fonts = File(System.getProperty("twinshot.fonts")!!)
     private val font = FontFamily(
-        Font(File(fonts, "NotoSans-Regular.ttf"), FontWeight.Normal),
-        Font(File(fonts, "NotoSans-SemiBold.ttf"), FontWeight.SemiBold),
-        Font(File(fonts, "NotoSans-Bold.ttf"), FontWeight.Bold),
+        Font(File(fonts, "NotoSansTwinshot-Regular.ttf"), FontWeight.Normal),
+        Font(File(fonts, "NotoSansTwinshot-SemiBold.ttf"), FontWeight.SemiBold),
+        Font(File(fonts, "NotoSansTwinshot-Bold.ttf"), FontWeight.Bold),
     )
 
     @Test

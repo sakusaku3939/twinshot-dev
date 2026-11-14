@@ -10,12 +10,12 @@ import XCTest
 @MainActor
 final class CaptureTests: XCTestCase {
     private static let faces: [Font.Weight: String] = [
-        .regular: "NotoSans-Regular",
-        .semibold: "NotoSans-SemiBold",
-        .bold: "NotoSans-Bold",
+        .regular: "NotoSansTwinshot-Regular",
+        .semibold: "NotoSansTwinshot-SemiBold",
+        .bold: "NotoSansTwinshot-Bold",
     ]
     /// Same metrics, no outlines: rendering with these finds where text is.
-    private static let blankFaces = faces.mapValues { $0.replacingOccurrences(of: "NotoSans", with: "NotoSansBlank") }
+    private static let blankFaces = faces.mapValues { $0.replacingOccurrences(of: "NotoSansTwinshot", with: "NotoSansTwinshotBlank") }
 
     override func setUp() async throws {
         let fonts = try XCTUnwrap(ProcessInfo.processInfo.environment["TWINSHOT_FONTS"], "set TEST_RUNNER_TWINSHOT_FONTS")
