@@ -3,15 +3,11 @@ import PackageDescription
 
 let package = Package(
     name: "TwinshotCapture",
-    platforms: [.iOS(.v15)],
+    platforms: [.iOS(.v17)],
     products: [
         .library(name: "TwinshotCapture", targets: ["TwinshotCapture"]),
     ],
     targets: [
-        .target(
-            name: "TwinshotCapture",
-            path: "ios/Sources/TwinshotCapture",
-            linkerSettings: [.linkedFramework("XCTest")]
-        ),
+        .target(name: "TwinshotCapture", path: "ios/Sources/TwinshotCapture"),
     ]
 )

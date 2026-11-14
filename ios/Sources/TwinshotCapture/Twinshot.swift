@@ -1,121 +1,124 @@
-import Foundation
-import XCTest
+import SwiftUI
+import UIKit
 
-/// Writes twinshot captures (`capture.json` + `screenshot.png`) from XCUITest.
+/// Renders a SwiftUI view and writes a twinshot capture (`capture.json` +
+/// `screenshot.png`). Call it from a unit test hosted in the simulator; the
+/// directory can be any host path.
 ///
-/// ```swift
-/// let app = XCUIApplication()
-/// app.launch()
-/// try Twinshot.capture(app, to: URL(fileURLWithPath: "/tmp/twinshot/ios/profile"))
-/// ```
-///
-/// UI tests on the simulator run on the host Mac, so the directory can be any
-/// host path.
+/// Only what SwiftUI exposes through accessibility without app changes is
+/// recorded: text, buttons with a title, switches and sliders. Everything
+/// else is compared from pixels.
+@MainActor
 public enum Twinshot {
-    public static let schema = "twinshot/capture@1"
+    public static let schema = "twinshot/capture@2"
 
-    @discardableResult
-    public static func capture(_ app: XCUIApplication, to directory: URL) throws -> URL {
+    public static func capture<Content: View>(
+        _ view: Content,
+        size: CGSize,
+        scale: CGFloat = 3,
+        to directory: URL
+    ) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        let screenshot = XCUIScreen.main.screenshot()
-        let image = screenshot.image
-        let screenshotName = "screenshot.png"
-        try screenshot.pngRepresentation.write(to: directory.appendingPathComponent(screenshotName))
+        enableAccessibility()
+        let host = UIHostingController(rootView: view)
+        host.safeAreaRegions = []
+        // Accessibility frames are only computed for windows in a scene, so
+        // the test host app's scene is used.
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = CGRect(origin: .zero, size: size)
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
 
-        let snapshot = try app.snapshot()
-        let size = image.size
-        let root: [String: Any] = [
-            "kind": "container",
-            "frame": [0, 0, Double(size.width), Double(size.height)],
-            "children": [node(snapshot)],
-        ]
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = true
+        format.preferredRange = .standard
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+        }
+        guard let png = image.pngData() else { throw CocoaError(.fileWriteUnknown) }
+        try png.write(to: directory.appendingPathComponent("screenshot.png"))
+
+        var elements: [[String: Any]] = []
+        collect(host.view, in: host.view, into: &elements)
+        window.isHidden = true
+
         let capture: [String: Any] = [
             "schema": schema,
             "platform": "ios",
-            "scale": Double(image.scale),
+            "scale": Double(scale),
             "size": [Double(size.width), Double(size.height)],
-            "screenshot": screenshotName,
-            "system_rects": systemRects(),
-            "root": root,
+            "screenshot": "screenshot.png",
+            "elements": elements,
         ]
         let data = try JSONSerialization.data(withJSONObject: capture, options: [.prettyPrinted, .sortedKeys])
-        let url = directory.appendingPathComponent("capture.json")
-        try data.write(to: url)
-        return url
+        try data.write(to: directory.appendingPathComponent("capture.json"))
     }
 
-    /// Status bar frames, which SpringBoard owns rather than the app.
-    static func systemRects() -> [[Double]] {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        var frames: [CGRect] = []
-        for frame in springboard.statusBars.allElementsBoundByIndex.map(\.frame)
-            where !frame.isEmpty && !frames.contains(frame) {
-            frames.append(frame)
+    /// SwiftUI builds its accessibility tree only while an assistive
+    /// technology is active. Tests have none, so the switch that XCUITest and
+    /// VoiceOver use is turned on for this process.
+    static func enableAccessibility() {
+        guard let handle = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW),
+              let symbol = dlsym(handle, "_AXSApplicationAccessibilitySetEnabled")
+        else { return }
+        typealias SetEnabled = @convention(c) (Int32) -> Void
+        unsafeBitCast(symbol, to: SetEnabled.self)(1)
+    }
+
+    static func collect(_ object: NSObject, in root: UIView, into out: inout [[String: Any]]) {
+        if object.isAccessibilityElement {
+            if let element = element(object, in: root) {
+                out.append(element)
+            }
+            return
         }
-        return frames.map(rect)
+        let children: [NSObject]
+        if let elements = object.accessibilityElements as? [NSObject] {
+            children = elements
+        } else if object.accessibilityElementCount() > 0, object.accessibilityElementCount() != NSNotFound {
+            children = (0..<object.accessibilityElementCount()).compactMap { object.accessibilityElement(at: $0) as? NSObject }
+        } else if let view = object as? UIView {
+            children = view.subviews
+        } else {
+            children = []
+        }
+        for child in children {
+            collect(child, in: root, into: &out)
+        }
     }
 
-    static func node(_ snapshot: XCUIElementSnapshot) -> [String: Any] {
-        let kind = kind(for: snapshot.elementType)
+    static func element(_ object: NSObject, in root: UIView) -> [String: Any]? {
+        let traits = object.accessibilityTraits
+        let label = object.accessibilityLabel ?? ""
+        let kind: String
+        if traits.contains(.toggleButton) {
+            kind = "switch"
+        } else if traits.contains(.adjustable) {
+            kind = "slider"
+        } else if traits.contains(.button) {
+            // Icon-only buttons carry a description, not visible text.
+            kind = traits.contains(.image) || label.isEmpty ? "" : "button"
+        } else if traits.contains(.staticText) || traits.contains(.header) {
+            kind = "text"
+        } else {
+            kind = ""
+        }
+        guard !kind.isEmpty else { return nil }
+        let screen = root.window?.screen.coordinateSpace ?? UIScreen.main.coordinateSpace
+        let frame = root.convert(object.accessibilityFrame, from: screen)
         var out: [String: Any] = [
             "kind": kind,
-            "class": "XCUIElementType.\(snapshot.elementType.rawValue)",
-            "frame": rect(snapshot.frame),
+            "frame": [Double(frame.minX), Double(frame.minY), Double(frame.width), Double(frame.height)],
         ]
-        if !snapshot.identifier.isEmpty {
-            out["id"] = snapshot.identifier
-        }
-        if let text = text(of: snapshot, kind: kind) {
-            out["text"] = text
-        }
-        let children = snapshot.children.map(node)
-        if !children.isEmpty {
-            out["children"] = children
+        if kind == "text" || kind == "button", !label.isEmpty {
+            out["text"] = label
         }
         return out
-    }
-
-    /// Visible text only. Labels of images and containers are accessibility
-    /// descriptions, not rendered text, so they are left out.
-    static func text(of snapshot: XCUIElementSnapshot, kind: String) -> String? {
-        let value: String
-        switch kind {
-        case "text", "button":
-            value = snapshot.label
-        case "textfield":
-            value = (snapshot.value as? String) ?? ""
-        default:
-            return nil
-        }
-        return value.isEmpty ? nil : value
-    }
-
-    static func rect(_ frame: CGRect) -> [Double] {
-        [Double(frame.minX), Double(frame.minY), Double(frame.width), Double(frame.height)]
-    }
-
-    static func kind(for type: XCUIElement.ElementType) -> String {
-        switch type {
-        case .staticText: return "text"
-        case .image, .icon: return "image"
-        case .button, .link, .menuButton: return "button"
-        case .switch, .toggle: return "switch"
-        case .checkBox: return "checkbox"
-        case .radioButton: return "radio"
-        case .slider, .stepper: return "slider"
-        case .progressIndicator, .activityIndicator: return "progress"
-        case .picker, .pickerWheel, .datePicker, .segmentedControl: return "picker"
-        case .textField, .secureTextField, .searchField, .textView: return "textfield"
-        case .navigationBar: return "navbar"
-        case .tabBar: return "tabbar"
-        case .toolbar: return "toolbar"
-        case .keyboard: return "keyboard"
-        case .alert, .sheet: return "alert"
-        case .scrollView, .table, .collectionView: return "scroll"
-        case .webView: return "webview"
-        case .application, .window, .other, .group, .cell: return "container"
-        default: return "other"
-        }
     }
 }

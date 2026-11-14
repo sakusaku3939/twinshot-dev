@@ -1,0 +1,87 @@
+package dev.twinshot.capture
+
+import androidx.activity.ComponentActivity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.onRoot
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Renders a composable and writes a twinshot capture (`capture.json` +
+ * `screenshot.png`) to `directory`.
+ *
+ * Only what Compose exposes without app changes is recorded: text and
+ * platform controls (switch, checkbox, radio, slider, progress, text field).
+ * Everything else is compared from pixels.
+ */
+object Twinshot {
+    const val SCHEMA = "twinshot/capture@2"
+
+    fun capture(rule: AndroidComposeTestRule<*, out ComponentActivity>, directory: File, content: @Composable () -> Unit) {
+        rule.setContent(content)
+        rule.waitForIdle()
+        directory.mkdirs()
+        // Drawn directly rather than with captureToImage, which waits for a
+        // window redraw that Robolectric never delivers.
+        lateinit var bitmap: Bitmap
+        rule.runOnUiThread {
+            val view = rule.activity.findViewById<View>(android.R.id.content)
+            bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+        }
+        File(directory, "screenshot.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+        val root = rule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+        val density = rule.density.density
+        val elements = JSONArray()
+        collect(root, density, elements)
+        val json = JSONObject()
+            .put("schema", SCHEMA)
+            .put("platform", "android")
+            .put("scale", density.toDouble())
+            .put("size", JSONArray().put(bitmap.width / density.toDouble()).put(bitmap.height / density.toDouble()))
+            .put("screenshot", "screenshot.png")
+            .put("elements", elements)
+        File(directory, "capture.json").writeText(json.toString(2))
+    }
+
+    private fun collect(node: SemanticsNode, density: Float, out: JSONArray) {
+        val kind = kindOf(node)
+        if (kind != null) {
+            val b = node.boundsInRoot
+            val element = JSONObject()
+                .put("kind", kind)
+                .put("frame", JSONArray().put(b.left / density).put(b.top / density).put(b.width / density).put(b.height / density))
+            node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }?.takeIf { it.isNotEmpty() }
+                ?.let { element.put("text", it) }
+            out.put(element)
+            // Controls are recorded as one element; their parts are the platform's.
+            if (kind != "text") return
+        }
+        node.children.forEach { collect(it, density, out) }
+    }
+
+    private fun kindOf(node: SemanticsNode): String? {
+        val config = node.config
+        val role = config.getOrNull(SemanticsProperties.Role)
+        return when {
+            config.contains(SemanticsProperties.EditableText) -> "textfield"
+            role == Role.Switch -> "switch"
+            role == Role.Checkbox -> "checkbox"
+            role == Role.RadioButton -> "radio"
+            role == Role.DropdownList -> "picker"
+            config.contains(SemanticsProperties.ProgressBarRangeInfo) -> "progress"
+            config.contains(SemanticsProperties.Text) -> "text"
+            else -> null
+        }
+    }
+}
