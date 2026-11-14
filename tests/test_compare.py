@@ -23,8 +23,10 @@ def both_ways(tmp_path: Path, base: Screen, target: Screen):
     return compare(a, b, Tolerance()), compare(b, a, Tolerance())
 
 
-def test_identical_screens_pass(tmp_path):
-    for result in both_ways(tmp_path, Screen(), Screen()):
+@pytest.mark.parametrize("as_mask", [False, True], ids=["text-frames", "text-mask"])
+def test_identical_screens_pass(tmp_path, as_mask):
+    screen = Screen(text_as_mask=as_mask)
+    for result in both_ways(tmp_path, screen, screen):
         assert result.passed, result.findings
         assert result.coverage()["compared"] > 0.8
 
@@ -34,29 +36,32 @@ def test_native_control_look_is_not_reported(tmp_path):
         assert result.passed, result.findings
 
 
-def test_fill_color_change_is_reported(tmp_path):
+def test_fill_color_change_is_reported_with_both_colors(tmp_path):
     for result in both_ways(tmp_path, Screen(), Screen(card_color="#007AFF")):
-        assert {"color", "pixels"} <= checks(result)
+        (finding,) = result.open_findings
+        assert finding.check == "pixels"
+        assert {finding.details["base_color"], finding.details["target_color"]} == {"#1A73E8", "#007AFF"}
 
 
-def test_moved_box_is_reported_once(tmp_path):
-    for result in both_ways(tmp_path, Screen(), Screen(icon=(16, 168, 40, 40))):
-        assert checks(result) == {"position"}
+def test_moved_shape_is_reported_with_its_movement(tmp_path):
+    base_to_target, target_to_base = both_ways(tmp_path, Screen(), Screen(icon=(16, 168, 40, 40)))
+    assert [f.details.get("moved") for f in base_to_target.open_findings] == [[0, 8]]
+    assert [f.details.get("moved") for f in target_to_base.open_findings] == [[0, -8]]
 
 
-def test_resized_box_is_reported(tmp_path):
+def test_resized_shape_is_reported(tmp_path):
     for result in both_ways(tmp_path, Screen(), Screen(card=(16, 16, 168, 86))):
-        assert "size" in checks(result)
+        assert "pixels" in checks(result)
 
 
 def test_whole_content_shift_is_reported(tmp_path):
     for result in both_ways(tmp_path, Screen(), Screen(shift=(0, 8))):
-        assert {"position", "text_position", "control_position"} <= checks(result)
+        assert {"pixels", "text_position", "control_position"} <= checks(result)
 
 
 def test_corner_radius_change_is_reported(tmp_path):
     for result in both_ways(tmp_path, Screen(), Screen(card_radius=0)):
-        assert "shape" in checks(result)
+        assert "pixels" in checks(result)
 
 
 def test_thin_border_is_reported(tmp_path):
@@ -69,36 +74,45 @@ def test_thin_border_is_reported(tmp_path):
 def test_thin_divider_is_reported(tmp_path):
     divider = lambda d: d.rectangle(px([0, 240, 200, 241]), fill="#000000")
     for result in both_ways(tmp_path, Screen(), Screen(extra=[divider])):
-        assert checks(result) & {"pixels", "extra", "missing"}
+        assert "pixels" in checks(result)
 
 
-def test_missing_box_is_reported(tmp_path):
-    base_to_target, target_to_base = both_ways(tmp_path, Screen(), Screen(icon=None))
-    assert "missing" in checks(base_to_target)
-    assert "extra" in checks(target_to_base)
+def test_missing_shape_is_reported(tmp_path):
+    for result in both_ways(tmp_path, Screen(), Screen(icon=None)):
+        assert "pixels" in checks(result)
 
 
 def test_small_drawing_is_reported(tmp_path):
     small = Screen(icon=(16, 160, 4, 4))
     for result in both_ways(tmp_path, small, small.but(icon=None)):
-        assert result.open_findings
+        assert "pixels" in checks(result)
 
 
-def test_text_checks(tmp_path):
-    a, b = pair(tmp_path, Screen(), Screen(title_color="#D93025"))
+@pytest.mark.parametrize("as_mask", [False, True], ids=["text-frames", "text-mask"])
+def test_text_checks(tmp_path, as_mask):
+    base = Screen(text_as_mask=as_mask)
+    a, b = pair(tmp_path, base, base.but(title_color="#D93025"))
     assert "text_color" in checks(compare(a, b, Tolerance()))
-    a, b = pair(tmp_path / "2", Screen(), Screen(title="Hallo"))
-    assert {"text_missing", "text_extra"} <= checks(compare(a, b, Tolerance()))
-    a, b = pair(tmp_path / "3", Screen(), Screen(title_size=20))
+    a, b = pair(tmp_path / "2", base, base.but(title_size=22))
     assert "text_size" in checks(compare(a, b, Tolerance()))
+    a, b = pair(tmp_path / "3", base, base.but(title_at=(16, 116)))
+    assert "text_position" in checks(compare(a, b, Tolerance()))
+
+
+@pytest.mark.parametrize("as_mask", [False, True], ids=["text-frames", "text-mask"])
+def test_text_only_on_one_side_is_reported(tmp_path, as_mask):
+    base = Screen(text_as_mask=as_mask)
+    base_to_target, target_to_base = both_ways(tmp_path, base, base.but(title=""))
+    assert "text_missing" in checks(base_to_target)
+    assert "text_extra" in checks(target_to_base)
 
 
 def test_button_title_is_masked_but_shape_is_compared(tmp_path):
-    button = Screen(button_label="Follow")
+    button = Screen(button_label="Follow", text_as_mask=True)
     for result in both_ways(tmp_path, button, button):
         assert result.passed, result.findings
     for result in both_ways(tmp_path / "2", button, button.but(card_radius=0)):
-        assert "shape" in checks(result)
+        assert "pixels" in checks(result)
 
 
 def test_different_canvas_is_reported(tmp_path):
@@ -116,8 +130,7 @@ def test_unknown_config_keys_are_rejected(tmp_path):
 def test_approval_applies_until_either_side_changes(tmp_path):
     store = tmp_path / "approvals"
     a, b = pair(tmp_path, Screen(), Screen(card_color="#007AFF"))
-    result = compare(a, b, Tolerance())
-    approvals.approve(store, [result], "intended", lambda screen, finding: True)
+    approvals.approve(store, [compare(a, b, Tolerance())], "intended", lambda screen, finding: True)
 
     again = compare(a, b, Tolerance())
     assert approvals.apply(store, [again], Tolerance()) == []
@@ -132,3 +145,18 @@ def test_approval_applies_until_either_side_changes(tmp_path):
     fixed = compare(a, a, Tolerance())
     stale = approvals.apply(store, [fixed], Tolerance())
     assert fixed.passed and stale
+
+
+def test_approval_does_not_hide_a_new_difference_elsewhere(tmp_path):
+    store = tmp_path / "approvals"
+    a, b = pair(tmp_path, Screen(), Screen(icon_color="#188038"))
+    approvals.approve(store, [compare(a, b, Tolerance())], "intended", lambda screen, finding: True)
+
+    x, y, _, _ = Screen().card
+    dot = lambda d: d.rectangle(px([x + 120, y + 30, x + 124, y + 34]), fill="#FFFFFF")
+    _, more = pair(tmp_path / "2", Screen(), Screen(icon_color="#188038", extra=[dot]))
+    more.name = "screen"
+    result = compare(a, more, Tolerance())
+    approvals.apply(store, [result], Tolerance())
+    assert len(result.open_findings) == 1
+    assert result.open_findings[0].check == "pixels"

@@ -75,9 +75,7 @@ def _same(a: np.ndarray | None, b: np.ndarray | None, tol: Tolerance) -> bool:
     if a.shape != b.shape:
         return False
     lab_a, lab_b = rgb8_to_lab(a), rgb8_to_lab(b)
-    pad_a = np.pad(lab_a, ((1, 1), (1, 1), (0, 0)), mode="edge")
-    pad_b = np.pad(lab_b, ((1, 1), (1, 1), (0, 0)), mode="edge")
-    outside = np.maximum(outside_range(lab_a, pad_b), outside_range(lab_b, pad_a))
+    outside = np.maximum(outside_range(lab_a, lab_b, 1), outside_range(lab_b, lab_a, 1))
     return not any(area >= tol.min_cluster_area for area, _ in clusters(outside > tol.color_delta_e))
 
 

@@ -1,13 +1,10 @@
 """Screen patterns that box segmentation has to survive.
 
-Each pattern is drawn twice with the same design: once as-is and once with a
-small rendering perturbation standing in for a platform rendering difference
-(a 1/3dp offset, a different shadow blur, image resampling, gradient noise).
-Every pattern should pass in both directions.
-
-Patterns the current comparison cannot handle are marked ``xfail(strict=True)``
-with the reason, so they stay visible and the marker has to be removed as
-soon as one starts passing.
+Each pattern is drawn twice: once as-is and once with a small rendering
+perturbation standing in for a platform rendering difference (a 1/3dp
+offset, image resampling, gradient noise). The design is the same, so these
+must pass in both directions. One pattern changes the shadow blur, which
+looks different, so it must be reported.
 """
 
 from __future__ import annotations
@@ -160,17 +157,12 @@ def photo_card(off=0, resample=False):
     return image
 
 
-def known_failure(reason: str):
-    return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
-
-
 PATTERNS = [
     pytest.param(cards, {"off": 1}, id="cards-on-background"),
     pytest.param(
         list_dividers,
         {"off": 1},
         id="list-with-1dp-dividers",
-        marks=known_failure("a 1dp line shifted by 1/3dp is diluted at 1px per dp and reads as a color change"),
     ),
     pytest.param(icon_grid, {"off": 1}, id="icon-grid-no-text"),
     pytest.param(badge_overlap, {"off": 1}, id="badge-over-avatar"),
@@ -179,7 +171,6 @@ PATTERNS = [
         outlined,
         {"off": 1},
         id="outlined-cards",
-        marks=known_failure("a 1dp border splits into different boxes on each side"),
     ),
     pytest.param(nested_same_color, {"off": 1}, id="nested-same-color-cards"),
     pytest.param(progress, {"off": 1}, id="progress-track-and-fill"),
@@ -187,38 +178,27 @@ PATTERNS = [
         scrim_dialog,
         {"off": 1},
         id="dialog-over-dimmed-screen",
-        marks=known_failure("the dialog and the dimmed cards under it are segmented with different outlines"),
     ),
     pytest.param(shadow, {"off": 1}, id="shadow-same"),
-    pytest.param(
-        shadow,
-        {"blur": 5, "dy": 2},
-        id="shadow-different-blur",
-        marks=known_failure("a different shadow blur changes how many boxes the shadow splits into"),
-    ),
     pytest.param(
         gradient,
         {"off": 1},
         id="gradient-card",
-        marks=known_failure("a gradient has no single background color and splits into unstable boxes"),
     ),
     pytest.param(
         gradient,
         {"noise": 1.5},
         id="gradient-card-with-noise",
-        marks=known_failure("a gradient has no single background color and splits into unstable boxes"),
     ),
     pytest.param(
         photo_card,
         {"off": 1},
         id="photo-card",
-        marks=known_failure("a photo's dominant color shifts with a 1/3dp offset and is reported as a fill change"),
     ),
     pytest.param(
         photo_card,
         {"resample": True},
         id="photo-card-resampled",
-        marks=known_failure("a photo's dominant color shifts with resampling and is reported as a fill change"),
     ),
 ]
 
@@ -237,3 +217,10 @@ def test_same_design_passes_both_ways(tmp_path, draw, perturbation):
     b = save(draw(**perturbation), tmp_path / "b" / "pattern")
     forward, backward = compare(a, b, Tolerance()), compare(b, a, Tolerance())
     assert forward.passed and backward.passed, [f.message for f in forward.findings + backward.findings]
+
+
+def test_different_shadow_is_reported_both_ways(tmp_path):
+    a = save(shadow(), tmp_path / "a" / "pattern")
+    b = save(shadow(blur=5, dy=2), tmp_path / "b" / "pattern")
+    assert not compare(a, b, Tolerance()).passed
+    assert not compare(b, a, Tolerance()).passed

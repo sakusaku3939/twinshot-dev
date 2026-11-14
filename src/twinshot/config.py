@@ -10,13 +10,13 @@ from pathlib import Path
 @dataclass
 class Tolerance:
     position: float = 2.0
-    """Allowed position difference relative to the enclosing box, in dp/pt."""
+    """Allowed position difference of drawn text and of controls, in dp/pt."""
     size: float = 2.0
-    """Allowed width/height difference of boxes and of drawn text, in dp/pt."""
-    color_delta_e: float = 5.0
+    """Allowed width/height difference of drawn text, in dp/pt."""
+    color_delta_e: float = 3.0
     """CIELAB ΔE by which a pixel may fall outside the colors within 1dp/pt on the other side."""
     min_cluster_area: float = 6.0
-    """Area of connected differing pixels at which a box fails, in dp²/pt²."""
+    """Area of connected differing pixels at which the screen fails, in dp²/pt²."""
 
     @classmethod
     def load(cls, path: Path | None) -> Tolerance:

@@ -61,9 +61,9 @@ def _scaled(rgb: np.ndarray, side: Side) -> Image.Image:
     return Image.fromarray(rgb).resize((side.shape[1] * PANEL_SCALE, side.shape[0] * PANEL_SCALE), Image.Resampling.LANCZOS)
 
 
-def _panel(side: Side) -> Image.Image:
+def _panel(side: Side, mask: np.ndarray) -> Image.Image:
     image = _scaled(side.rgb, side).convert("RGBA")
-    mask = np.kron(side.mask, np.ones((PANEL_SCALE, PANEL_SCALE), dtype=np.uint8))
+    mask = np.kron(mask, np.ones((PANEL_SCALE, PANEL_SCALE), dtype=np.uint8))
     pixels = np.zeros((*mask.shape, 4), dtype=np.uint8)
     for value, color in SHADE.items():
         pixels[mask == value] = (*color, 110)
@@ -80,7 +80,7 @@ def _diff_panel(result: Result) -> Image.Image:
 
 
 def write_image(result: Result, path: Path) -> None:
-    panels = [_panel(result.base), _panel(result.target), _diff_panel(result)]
+    panels = [_panel(result.base, result.mask), _panel(result.target, result.mask), _diff_panel(result)]
     gap, header = 16, 28
     width = sum(p.width for p in panels) + gap * (len(panels) - 1)
     height = max(p.height for p in panels) + header
