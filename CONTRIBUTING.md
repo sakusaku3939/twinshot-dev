@@ -24,12 +24,13 @@ the four results in the pull request.
 |---|---|
 | `src/twinshot/model.py` | Capture format |
 | `src/twinshot/config.py` | Tolerances |
+| `src/twinshot/align.py` | Row alignment of the target to the base |
 | `src/twinshot/compare.py` | Masking, whole-screen pixel rule, text and control checks, explanations |
 | `src/twinshot/approvals.py` | Approved differences |
 | `src/twinshot/report.py` | JSON and image reports |
 | `android/capture` | Compose capture helper (Robolectric) |
 | `ios/Sources/TwinshotCapture` | SwiftUI capture helper (Swift package) |
-| `fonts/` | Shared test font, its blank twin and the script that makes it |
+| `fonts/` | Test fonts (whole-pixel line metrics, blank twins), their source and the script that makes them |
 | `examples/` | Compose and SwiftUI sample apps |
 
 ## Principles

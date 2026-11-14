@@ -40,8 +40,8 @@ All values are dp/pt.
 
 ## Results
 
-Rendered at 402×874 at 3x with Noto Sans on both sides (Robolectric 4.14,
-iOS 26.5 simulator):
+Rendered at 402×874 at 3x with Noto Sans Twinshot on both sides
+(Robolectric 4.14, iOS 26.5 simulator):
 
 | Base → target | Result |
 |---|---|
@@ -50,6 +50,20 @@ iOS 26.5 simulator):
 | Android → iOS (mutated) | FAIL: the three differences (button color; the stat tiles' edges, each with how far it moved; chip color) |
 | iOS → Android (mutated) | FAIL: the same three differences |
 
-On the matching pair no pixel differs at the default `color_delta_e = 3`;
-the first differences appear at 2 (iOS's continuous corner curve on the
-chips). Text layout boxes agree within 0.7pt.
+## Japanese test screens
+
+Also rendered on both platforms with Noto Sans Twinshot JP (not part of this
+example's code): the same design on both sides, so 0 findings is right.
+
+| Screen | Findings (both directions) |
+|---|---|
+| Long screen: wrapping paragraphs, 20-row list | 0 |
+| List with a custom line height | 0 |
+| 12 paragraphs of different lengths | 0 |
+| Two columns of different heights | 0 |
+| Text followed by a shape on the same line | 0 |
+| List with fractional font sizes (13.5 / 15.5) | 12: titles drawn about 2.7dp wider |
+| Two columns with fractional font sizes | 19: the left column drifts on its own |
+
+With the unadjusted font, the long screen drifted by up to 7.3dp and showed 75
+findings before row alignment and the per-text checks.

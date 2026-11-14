@@ -46,29 +46,40 @@ screen's structure is guessed, so cards, photos, gradients, thin lines and
 overlays are all handled the same way.
 
 1. **Render.** Each screen is rendered off-device at the same logical size
-   and scale on both platforms (e.g. 402×874 at 3x): Compose on the JVM with
+   and 3x scale on both platforms (e.g. 402×874): Compose on the JVM with
    Robolectric, SwiftUI with `UIHostingController` in a unit test. Both use
-   the same test font (Noto Sans, in [`fonts/`](fonts/)), so text takes the
-   same space and the layouts line up to within a fraction of a dp.
+   the same test font (Noto Sans Twinshot, in [`fonts/`](fonts/)), so text
+   takes the same space. Its line height is set so that every line is a
+   whole number of pixels at 3x: Android rounds each line and iOS rounds a
+   paragraph's total, and with fractional lines the two drift apart by a
+   pixel per paragraph.
 2. **Find text and controls.**
    - Android: text frames and controls from Compose's public semantics.
    - iOS: the screen is rendered a second time with a *blank* twin of the
      test font (same metrics, no outlines). Only glyph pixels change, and
      they become a text mask. Controls are found in the rendered view
      hierarchy by UIKit class (`UISwitch`, `UISlider`, ...).
-3. **Mask.** Text and controls of *both* sides are masked on both images.
-4. **Compare pixels.** At screenshot resolution, a pixel differs when its
+3. **Align rows.** What drift is left (fractional font sizes, custom line
+   heights) is absorbed row by row: a row of plain space that repeats the
+   row above may be skipped on either side, one pixel at a time; rows with
+   content always have to match. A shift of more than 1dp is reported as a
+   `spacing` finding at the place it happens, instead of everything below
+   it differing.
+4. **Mask.** Text and controls of *both* sides are masked on both images.
+5. **Compare pixels.** At screenshot resolution, a pixel differs when its
    color lies outside the range of colors within 1dp on the other image by
    more than `color_delta_e`, checked both ways. Anti-aliased edges are
    blends of their neighbors and fall inside that range; a recolored fill, a
    1dp line or a moved shape does not.
-5. **Fail on areas.** The screen fails when connected differing pixels reach
+6. **Fail on areas.** The screen fails when connected differing pixels reach
    `min_cluster_area`.
-6. **Explain.** Nearby differing areas become one finding with its position,
+7. **Explain.** Nearby differing areas become one finding with its position,
    both colors, the nearest text, and, when shifting the area makes it
-   match, how far it moved. Masked text is checked line by line: drawn on
-   both sides, drawn size, position, ink color and line count. Controls are
-   checked by position.
+   match, how far it moved. Masked text is checked per text: drawn on both
+   sides, drawn size, position, ink color and line count. A text that wraps
+   is not compared by width: where a line breaks is the platform's line
+   breaking (Android breaks Japanese per character, iOS per word). Controls
+   are checked by position.
 
 ## Install
 
@@ -80,10 +91,15 @@ Python 3.11+.
 
 ## Usage
 
-### 1. Give the app one place to swap the font
+### 1. Give the app one place to swap the font, and to turn shadows off
 
 Production code keeps its fonts; tests pass the shared font through a single
-entry point.
+entry point. Use whole font sizes: fractional sizes are laid out slightly
+wider on one platform.
+
+Shadows are out of scope (Robolectric does not draw them, and each platform
+draws its own kind), so give the app a way to render without them in tests,
+the same way as the font.
 
 - **Compose**: provide `LocalTextStyle` with the font family in the app's
   theme composable, and use that theme in tests.
@@ -157,6 +173,7 @@ CODEOWNERS).
 | Check | Meaning |
 |---|---|
 | `pixels` | Connected differing pixels reach `min_cluster_area`. Reports both colors and, if shifting explains it, `moved` |
+| `spacing` | The target has more or less vertical space at a place, by more than 1dp (`shift`) |
 | `text_missing` / `text_extra` | A line of text is drawn on one side only |
 | `text_size` / `text_position` | Drawn text differs in size or position |
 | `text_color` / `text_lines` | Ink color or line count differs |
@@ -177,23 +194,28 @@ min_cluster_area = 6.0  # dp²
 
 ## Limitations
 
-- Validated on one rendered screen pair (see [`examples/`](examples/)) and
-  15 synthetic screen patterns ([`tests/test_patterns.py`](tests/test_patterns.py)).
-- Layouts must line up to within 1dp. A shift of 1dp or more anywhere is a
-  difference; a long screen where small differences add up has not been
-  measured.
-- One moved part makes everything below it differ. The findings say how far
-  each area moved, but a whole-screen shift produces many findings.
+- Validated on one rendered screen pair (see [`examples/`](examples/)), on
+  Japanese test screens rendered on both platforms (long lists, wrapping
+  paragraphs, fractional sizes, custom line heights, two columns), and on 15
+  synthetic screen patterns ([`tests/test_patterns.py`](tests/test_patterns.py)).
+- Two columns side by side that drift apart independently (e.g. fractional
+  font sizes in one column) cannot be aligned and are reported.
+- Fractional font sizes: lines come out about 0.15dp per character wider on
+  one platform, which is reported for long lines.
+- The test font's line metrics assume 3x rendering.
 - Strings are not compared on iOS (the blank-font render shows where text
   is, not what it says); a reworded label of about the same width passes.
 - Text that does not go through the app's font entry point (system fonts set
   directly, text in images, emoji, scripts the test font lacks) is not
   masked and is compared as pixels. The bundled test font covers Latin,
-  Greek and Cyrillic only.
+  Greek and Cyrillic; `fonts/make_test_fonts.py --japanese` makes a Japanese
+  one.
 - iOS controls are found by the UIKit class SwiftUI draws them with, which
   Apple does not guarantee. Only switches have been checked. A control that
   is not found is compared as pixels and shows up as a difference.
-- Shadows and blur drawn differently are reported and need an approval.
+- iOS renders taller or wider than 8192 pixels come out blank, so the capture
+  refuses them; split long screens.
+- Shadows and blur are not compared; render without them (see Usage).
 
 ## Development
 
@@ -208,7 +230,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the
 
 ## License
 
-[Apache-2.0](LICENSE). The test font in [`fonts/`](fonts/) is Noto Sans under
-the [SIL Open Font License](fonts/OFL.txt); its blank twin (Noto Sans Blank)
-is a renamed modified version under the same license, made with
-[`fonts/make_blank.py`](fonts/make_blank.py).
+[Apache-2.0](LICENSE). The test fonts in [`fonts/`](fonts/) (Noto Sans
+Twinshot and its blank twin) are renamed modified versions of Noto Sans
+([`fonts/source/`](fonts/source/)) under the
+[SIL Open Font License](fonts/OFL.txt), made with
+[`fonts/make_test_fonts.py`](fonts/make_test_fonts.py).
