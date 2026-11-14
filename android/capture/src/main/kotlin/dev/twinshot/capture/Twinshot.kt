@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -24,7 +25,7 @@ import java.io.File
  * Everything else is compared from pixels.
  */
 object Twinshot {
-    const val SCHEMA = "twinshot/capture@2"
+    const val SCHEMA = "twinshot/capture@3"
 
     fun capture(rule: AndroidComposeTestRule<*, out ComponentActivity>, directory: File, content: @Composable () -> Unit) {
         rule.setContent(content)
@@ -79,6 +80,8 @@ object Twinshot {
             role == Role.Checkbox -> "checkbox"
             role == Role.RadioButton -> "radio"
             role == Role.DropdownList -> "picker"
+            // Sliders also carry progress info; the SetProgress action tells them apart.
+            config.contains(SemanticsActions.SetProgress) -> "slider"
             config.contains(SemanticsProperties.ProgressBarRangeInfo) -> "progress"
             config.contains(SemanticsProperties.Text) -> "text"
             else -> null
