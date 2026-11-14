@@ -15,6 +15,24 @@ import UIKit
 public enum Twinshot {
     public static let schema = "twinshot/capture@3"
 
+    /// Renderings taller or wider than this many pixels come out blank
+    /// (3200pt at 3x did, 2600pt did not), so they are refused.
+    public nonisolated static let maxPixels: CGFloat = 8192
+
+    public enum CaptureError: Error, CustomStringConvertible {
+        case tooLarge(CGSize, CGFloat)
+        case renderFailed
+
+        public var description: String {
+            switch self {
+            case let .tooLarge(size, scale):
+                return "\(Int(size.width))x\(Int(size.height))pt at \(Int(scale))x exceeds \(Int(Twinshot.maxPixels)) pixels; split the screen"
+            case .renderFailed:
+                return "rendering produced no image"
+            }
+        }
+    }
+
     /// - Parameter content: builds the screen; `showText` is true for the
     ///   test font and false for its blank twin.
     public static func capture<Content: View>(
@@ -23,6 +41,9 @@ public enum Twinshot {
         to directory: URL,
         @ViewBuilder content: (_ showText: Bool) -> Content
     ) throws {
+        guard max(size.width, size.height) * scale <= maxPixels else {
+            throw CaptureError.tooLarge(size, scale)
+        }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         var controls: [[String: Any]] = []
@@ -31,7 +52,7 @@ public enum Twinshot {
         }
         let blank = render(content(false), size: size, scale: scale) { _ in }
         guard let png = image.pngData(), let mask = textMask(image, blank)?.pngData() else {
-            throw CocoaError(.fileWriteUnknown)
+            throw CaptureError.renderFailed
         }
         try png.write(to: directory.appendingPathComponent("screenshot.png"))
         try mask.write(to: directory.appendingPathComponent("text-mask.png"))

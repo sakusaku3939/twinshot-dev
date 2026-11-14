@@ -16,7 +16,7 @@ TEST_RUNNER_TWINSHOT_OUT="$OUT/ios" TEST_RUNNER_TWINSHOT_FONTS="$ROOT/fonts" xco
     -project ios/ProfileApp.xcodeproj -scheme ProfileApp \
     -destination "id=$UDID" -derivedDataPath "$OUT/DerivedData"
 
-(cd android && ./gradlew -q :app:testDebugUnitTest -PtwinshotOut="$OUT/android")
+(cd android && ./gradlew -q :app:testDebugUnitTest --rerun -PtwinshotOut="$OUT/android")
 
 twinshot() {
     uv run --project "$ROOT" twinshot "$@" || true
