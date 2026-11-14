@@ -37,7 +37,14 @@ object Twinshot {
         rule.runOnUiThread {
             val view = rule.activity.findViewById<View>(android.R.id.content)
             bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(bitmap))
+            val canvas = Canvas(bitmap)
+            // The content view does not draw the window background; without
+            // it, anything the screen leaves unpainted would be transparent.
+            rule.activity.window.decorView.background?.let {
+                it.setBounds(0, 0, view.width, view.height)
+                it.draw(canvas)
+            }
+            view.draw(canvas)
         }
         File(directory, "screenshot.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
