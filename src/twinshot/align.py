@@ -34,9 +34,15 @@ CAP = 20.0
 
 
 def _row_distance(a: np.ndarray, b: np.ndarray, valid: np.ndarray) -> np.ndarray:
-    distance = np.minimum(np.sqrt(((a - b) ** 2).sum(axis=2)), CAP)
+    difference = a - b
+    distance = difference[..., 0] ** 2
+    distance += difference[..., 1] ** 2
+    distance += difference[..., 2] ** 2
+    np.sqrt(distance, out=distance)
+    np.minimum(distance, CAP, out=distance)
+    distance *= valid
     count = valid.sum(axis=1)
-    return np.where(count > 0, (distance * valid).sum(axis=1) / np.maximum(count, 1), 0.0)
+    return np.where(count > 0, distance.sum(axis=1) / np.maximum(count, 1), 0.0)
 
 
 def _repeats(lab: np.ndarray, masked: np.ndarray) -> np.ndarray:

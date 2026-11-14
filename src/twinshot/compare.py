@@ -178,27 +178,43 @@ def compare(base_capture: Capture, target_capture: Capture, tol: Tolerance) -> R
         empty = np.zeros(base.shape, dtype=bool)
         return Result(base_capture.name, base, target, target, [finding], empty.astype(np.uint8), empty)
 
-    scale = base.scale
+    # Aligning rows is the costliest step and changes nothing when the
+    # screens already match as they are, so it only runs when they do not.
+    identity = np.arange(base.rgb.shape[0])
+    result = _compare_rows(base_capture.name, base, target, identity, None, tol)
+    if not result.findings:
+        return result
     base_masked = _own_controls(base)
-    rows = align_rows(base.lab, target.lab, base_masked, _own_controls(target), scale)
-    original, target = target, _warp(target, rows)
+    rows = align_rows(base.lab, target.lab, base_masked, _own_controls(target), base.scale)
+    if np.array_equal(rows, identity):
+        return result
+    return _compare_rows(base_capture.name, base, target, rows, base_masked, tol)
+
+
+def _compare_rows(
+    name: str, base: Side, original: Side, rows: np.ndarray, base_masked: np.ndarray | None, tol: Tolerance
+) -> Result:
+    """Compare with the target's rows rearranged by ``rows``."""
+    scale = base.scale
+    aligned = base_masked is not None
+    target = _warp(original, rows) if aligned else original
     text, native, text_regions = _masks(base, target)
     excluded = text | native
-    bad = (np.maximum(outside_range(base.lab, target.lab, scale), outside_range(target.lab, base.lab, scale)) > tol.color_delta_e)
-    bad &= ~excluded
+    bad = _differing(base.lab, target.lab, excluded, scale, tol.color_delta_e)
 
     logical_mask = np.zeros(base.shape, dtype=np.uint8)
     logical_mask[_to_logical(text, scale)] = MASK_TEXT
     logical_mask[_to_logical(native, scale) & (logical_mask == 0)] = MASK_NATIVE
     texts = [e for side in (base, target) for e in side.elements if e.kind == "text" and e.text]
 
-    findings = _spacing_findings(base, rows, base_masked, texts)
+    findings = _spacing_findings(base, rows, base_masked, texts) if aligned else []
     findings += _pixel_findings(base, target, bad, _to_logical(excluded, scale), texts, tol)
     findings += _text_findings(base, target, text_regions, texts, tol)
     findings += _control_findings(base, target, tol)
-    for finding in findings:
-        finding.target = _unwarp(finding.target, rows, scale)
-    return Result(base_capture.name, base, original, target, findings, logical_mask, _to_logical(bad, scale))
+    if aligned:
+        for finding in findings:
+            finding.target = _unwarp(finding.target, rows, scale)
+    return Result(name, base, original, target, findings, logical_mask, _to_logical(bad, scale))
 
 
 def _spacing_findings(base: Side, rows: np.ndarray, base_masked: np.ndarray, texts: list[Element]) -> list[Finding]:
@@ -282,6 +298,36 @@ def _to_logical(mask: np.ndarray, scale: int) -> np.ndarray:
 
 # --------------------------------------------------------------------------
 # Pixels
+
+
+def _differing(a: np.ndarray, b: np.ndarray, excluded: np.ndarray, scale: int, limit: float) -> np.ndarray:
+    """``outside_range`` both ways, evaluated only where it can exceed ``limit``.
+
+    A pixel lies within ``limit`` of the colors around it on the other image
+    whenever it is within ``limit`` of the pixel at the same place, so only
+    pixels that differ in place need their neighborhood examined.
+    """
+    candidates = (delta_e(a, b) > limit) & ~excluded
+    ys, xs = np.nonzero(candidates)
+    bad = np.zeros(candidates.shape, dtype=bool)
+    if len(ys) == 0:
+        return bad
+    height, width = candidates.shape
+    pa, pb = a[ys, xs], b[ys, xs]
+    low_a, high_a = pa.copy(), pa.copy()
+    low_b, high_b = pb.copy(), pb.copy()
+    for dy in range(-scale, scale + 1):
+        ny = np.clip(ys + dy, 0, height - 1)
+        for dx in range(-scale, scale + 1):
+            nx = np.clip(xs + dx, 0, width - 1)
+            na, nb = a[ny, nx], b[ny, nx]
+            np.minimum(low_a, na, out=low_a)
+            np.maximum(high_a, na, out=high_a)
+            np.minimum(low_b, nb, out=low_b)
+            np.maximum(high_b, nb, out=high_b)
+    outside = np.maximum(delta_e(pa, np.clip(pa, low_b, high_b)), delta_e(pb, np.clip(pb, low_a, high_a)))
+    bad[ys, xs] = outside > limit
+    return bad
 
 
 def outside_range(pixels: np.ndarray, other: np.ndarray, scale: int) -> np.ndarray:
