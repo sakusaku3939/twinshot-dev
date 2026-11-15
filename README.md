@@ -207,9 +207,11 @@ min_cluster_area = 6.0  # dp²
 ## Limitations
 
 - Validated on one rendered screen pair (see [`examples/`](examples/)), on
-  Japanese test screens rendered on both platforms (long lists, wrapping
-  paragraphs, fractional sizes, custom line heights, two columns), and on 15
-  synthetic screen patterns ([`tests/test_patterns.py`](tests/test_patterns.py)).
+  the home feed of Jetsnack (android/compose-samples) and a SwiftUI port of
+  it, in light and dark themes and with Japanese strings, on Japanese test
+  screens rendered on both platforms (long lists, wrapping paragraphs,
+  fractional sizes, custom line heights, two columns), and on 15 synthetic
+  screen patterns ([`tests/test_patterns.py`](tests/test_patterns.py)).
 - Two columns side by side that drift apart independently (e.g. fractional
   font sizes in one column) cannot be aligned and are reported.
 - Fractional font sizes: line heights do not come out in whole pixels, so
