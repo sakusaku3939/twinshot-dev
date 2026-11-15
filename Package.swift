@@ -9,5 +9,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "TwinshotCapture", path: "ios/Sources/TwinshotCapture"),
+        .testTarget(name: "TwinshotCaptureTests", dependencies: ["TwinshotCapture"], path: "ios/Tests/TwinshotCaptureTests"),
     ]
 )

@@ -224,8 +224,12 @@ min_cluster_area = 6.0  # dp²
   Greek and Cyrillic; `fonts/make_test_fonts.py --japanese` makes a Japanese
   one.
 - iOS controls are found by the UIKit class SwiftUI draws them with, which
-  Apple does not guarantee. Only switches have been checked. A control that
-  is not found is compared as pixels and shows up as a difference.
+  Apple does not guarantee. Switches, progress views, sliders, steppers,
+  segmented, wheel and date pickers and text fields are checked by
+  [`NativeControlsTests`](ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift),
+  which fails when an iOS release changes this. Menu pickers
+  (`.pickerStyle(.menu)`) and gauges are not found. A control that is not
+  found is compared as pixels and shows up as a difference.
 - iOS renders taller or wider than 8192 pixels come out blank, so the capture
   refuses them; split long screens.
 - Composables drawn through a shared-element overlay
@@ -238,6 +242,7 @@ min_cluster_area = 6.0  # dp²
 ```sh
 uv sync
 uv run pytest
+xcodebuild test -scheme TwinshotCapture -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ./examples/run-demo.sh   # needs Xcode with a booted simulator and a JDK
 ```
 
