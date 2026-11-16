@@ -257,3 +257,18 @@ def test_findings_are_named_after_app_components(tmp_path):
     ]
     (finding,) = compare(a, b, Tolerance()).open_findings
     assert "in Box (Profile.kt:44) in ProfileScreen > ProfileCard" in finding.message
+
+
+@pytest.mark.parametrize("as_mask", [False, True], ids=["text-frames", "text-mask"])
+def test_reworded_text_of_the_same_size_is_reported(tmp_path, as_mask):
+    # "Hallo" takes the same space as "Hello": size and position match.
+    base = Screen(text_as_mask=as_mask)
+    for result in both_ways(tmp_path, base, base.but(title="Hallo")):
+        assert checks(result) == {"text_glyphs"}, [f.message for f in result.findings]
+
+
+def test_text_that_does_not_stand_out_is_noted(tmp_path):
+    faint = Screen(title_color="#E3E4E8", text_as_mask=True)
+    for result in both_ways(tmp_path, faint, faint):
+        assert result.passed
+        assert any("not checked" in note for note in result.notes), result.notes

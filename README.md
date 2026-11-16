@@ -80,10 +80,16 @@ overlays are all handled the same way.
 7. **Explain.** Nearby differing areas become one finding with its position,
    both colors, the nearest text, and, when shifting the area makes it
    match, how far it moved. Masked text is checked per text: drawn on both
-   sides, drawn size, position, ink color and line count. A text that wraps
-   is not compared by width: where a line breaks is the platform's line
-   breaking (Android breaks Japanese per character, iOS per word). Controls
-   are checked by position.
+   sides, drawn size, position, ink color, line count and glyphs. A text that
+   wraps is not compared by width: where a line breaks is the platform's line
+   breaking (Android breaks Japanese per character, iOS per word). Glyphs are
+   compared where both sides break the text the same way: the target's text
+   is stretched so both start and end line up (each glyph lands at a
+   slightly different subpixel position per platform), then its pixels must
+   be within ⅔dp of the same colors on the other side. This finds reworded
+   text of the same size, which iOS captures cannot state as a string. Text
+   that cannot be checked is listed as a note. Controls are checked by
+   position.
 
 ## Install
 
@@ -188,6 +194,7 @@ CODEOWNERS).
 | `text_missing` / `text_extra` | A line of text is drawn on one side only |
 | `text_size` / `text_position` | Drawn text differs in size or position |
 | `text_color` / `text_lines` | Ink color or line count differs |
+| `text_glyphs` | Text of the same size and color is drawn with different glyphs (`area`); the wording may differ |
 | `control_missing` / `control_extra` / `control_position` | A platform control is on one side only or offset |
 | `canvas` | The renderings have different sizes |
 
@@ -218,8 +225,16 @@ min_cluster_area = 6.0  # dp²
   long screens drift (reported as gradual spacing), and lines come out about
   0.15dp per character wider on one platform. Use whole sizes in tests.
 - The test font's line metrics assume 3x rendering.
-- Strings are not compared on iOS (the blank-font render shows where text
-  is, not what it says); a reworded label of about the same width passes.
+- Wording is compared by glyph shape, not as strings (iOS captures do not
+  say what text says). On both platforms' renderings, matching text differed
+  over at most 0.11 dp² and every one-letter rewording of 27 (Latin and
+  Japanese) over 0.78 dp² or more (`text_glyphs` fails at 0.4 dp²). A change
+  of a dot or a short stroke is not found (ばなな → ぱなな, 土 → 士).
+- Glyphs are not compared for text whose lines break differently on the two
+  platforms, nor for text that stands out from its background by less than
+  ΔE 20; both are listed as notes.
+- Truncated text (an ellipsis at the end) is cut at a different character on
+  each platform and is reported; approve it.
 - Text that does not go through the app's font entry point (system fonts set
   directly, text in images, emoji, scripts the test font lacks) is not
   masked and is compared as pixels. The bundled test font covers Latin,
