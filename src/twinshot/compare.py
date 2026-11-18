@@ -2,8 +2,8 @@
 
 Pass/fail uses no structure at all:
 
-1. **Mask.** Text frames
-   and platform controls of *both* sides are masked on both images.
+1. **Mask.** Text frames and platform controls of *both* sides are masked
+   on both images.
 2. **One pixel rule.** At screenshot resolution, a pixel differs when its
    color lies outside the range of colors within 1dp/pt on the other image
    by more than ``color_delta_e``, checked both ways. Anti-aliased edges are
@@ -18,8 +18,8 @@ or less vertical space is reported once as ``spacing`` instead of
 everything below it differing. Alignment never makes a failing screen pass.
 
 Everything else only explains: nearby differing areas are grouped into one
-finding, named after its containing app component, with both colors and, when shifting the
-area makes it match, how far it moved. Masked text is checked separately
+finding, named after its containing app component, with both colors and,
+when shifting the area makes it match, how far it moved. Masked text is checked separately
 (present on both sides, drawn size, position, color, lines, strings) and
 controls by position. Text that cannot be checked is listed in notes.
 """

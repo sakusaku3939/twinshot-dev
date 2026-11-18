@@ -30,7 +30,7 @@ FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
   [text_position] text at (296, 280) 63x20 in ProfileScreen is offset by (-1.3, +0.0)
 ```
 
-> Status: prototype, validated on one sample screen (see [`examples/`](examples/)).
+> Status: prototype. See [Limitations](#limitations) for the screens it has been validated on.
 
 ## Scope
 
@@ -72,8 +72,9 @@ overlays are all handled the same way.
 5. **Fail on areas.** The screen fails when connected differing pixels reach
    `min_cluster_area`, or when smaller differing areas on one shape (what is
    drawn there, e.g. a 24dp icon) together cover 5% of it: an icon drawn a
-   size larger only differs in slivers along its strokes. Pass/fail ends here: nothing after this step can turn
-   a failing screen into a passing one.
+   size larger only differs in slivers along its strokes. Pass/fail ends
+   here: nothing after this step can turn a failing screen into a passing
+   one.
 6. **Align rows (failing screens only).** To explain the failure, the
    target's rows are aligned to the base: a row of plain space that repeats
    the row above may be skipped on either side, one pixel at a time; rows
@@ -174,7 +175,9 @@ twinshot compare captures/android captures/ios --approvals twinshot-approvals
 The first argument is the reference. Exit code 0 means every finding is
 approved, 1 means open findings or missing screens, 2 means an input error.
 `twinshot-out/` holds `report.json` and one PNG per screen (base, target,
-differing pixels; text tinted blue, controls orange).
+differing pixels; text tinted blue, controls orange). Each screen in
+`report.json` lists its `findings` and `notes`: text whose drawn style could
+not be measured. Notes do not fail the screen.
 
 ### 4. Approve intended differences
 
