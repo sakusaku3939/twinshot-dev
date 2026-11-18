@@ -29,8 +29,6 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from dataclasses import replace
-
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
@@ -405,10 +403,9 @@ def _pixel_findings(
     if count == 0:
         return []
     areas = ndi.sum(bad, labels, range(1, count + 1)) / scale**2
-    failing = set((np.nonzero(areas >= tol.min_cluster_area)[0] + 1).tolist())
     shapes = _small_on_shape(base, target, labels, areas, excluded, tol)
     findings = [_shape_finding(base, target, labels, rect, indices, area, total, texts) for rect, (indices, area, total) in shapes.items()]
-    kept = np.isin(labels, list(failing))
+    kept = np.isin(labels, np.nonzero(areas >= tol.min_cluster_area)[0] + 1)
     if not kept.any():
         return findings
     # Group nearby areas: one shifted card shows up as two edges.
@@ -493,8 +490,6 @@ def _small_on_shape(
     fails even though each differing sliver is small. Shapes larger than the
     search window (cards, photos) are left to ``min_cluster_area``.
     """
-    scale = base.scale
-    height, width = base.shape
     small = [i + 1 for i, area in enumerate(areas) if area < tol.min_cluster_area]
     if not small:
         return {}
@@ -763,7 +758,8 @@ def _glyph_difference(base: Side, target: Side, region: np.ndarray, window: tupl
     xs = np.arange(cols.start * scale, cols.stop * scale)
     mapped_y = np.rint(b.rect.y * scale + (ys - a.rect.y * scale) * (b.rect.h / a.rect.h)).astype(int)
     mapped_x = np.rint(b.rect.x * scale + (xs - a.rect.x * scale) * (b.rect.w / a.rect.w)).astype(int)
-    mapped = target.lab[np.ix_(np.clip(mapped_y, 0, target.lab.shape[0] - 1), np.clip(mapped_x, 0, target.lab.shape[1] - 1))]
+    height, width = target.lab.shape[:2]
+    mapped = target.lab[np.ix_(np.clip(mapped_y, 0, height - 1), np.clip(mapped_x, 0, width - 1))]
     own = base.lab[ys[0] : ys[-1] + 1, xs[0] : xs[-1] + 1]
     reach = max(1, round(GLYPH_REACH * scale))
     differs = np.maximum(outside_range(own, mapped, reach), outside_range(mapped, own, reach)) > GLYPH_DELTA_E
