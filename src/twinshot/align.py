@@ -21,8 +21,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from .imaging import delta_e
-
 BAND = 20
 """Largest vertical offset absorbed, in dp/pt."""
 SKIP_COST = 1.0

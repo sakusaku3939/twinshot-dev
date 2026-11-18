@@ -31,6 +31,7 @@ def to_dict(results: list[Result], missing: list[str], extra: list[str], stale: 
                 "target": r.target.capture.platform,
                 "coverage": r.coverage(),
                 "findings": [f.to_dict() for f in r.findings],
+                "notes": r.notes,
             }
             for r in results
         ],
@@ -51,6 +52,7 @@ def summary(results: list[Result], missing: list[str], extra: list[str], stale: 
             + f", {coverage['compared']:.0%} pixel-compared (text {coverage['text']:.0%}, controls {coverage['native']:.0%})"
         )
         lines += [f"  [{f.check}] {f.message}" for f in r.open_findings]
+        lines += [f"  note: {note}" for note in r.notes]
     lines += [f"FAIL {name}: screen is not in the target" for name in missing]
     lines += [f"FAIL {name}: screen is only in the target" for name in extra]
     lines += [f"note: approval no longer used: {a.screen} [{a.check}] {a.label}" for a in stale]

@@ -20,16 +20,14 @@ everything below it differing. Alignment never makes a failing screen pass.
 Everything else only explains: nearby differing areas are grouped into one
 finding, named after nearby text, with both colors and, when shifting the
 area makes it match, how far it moved. Masked text is checked separately
-(present on both sides, drawn size, position, color, lines) and controls by
-position.
+(present on both sides, drawn size, position, color, lines, glyphs) and
+controls by position. Text that cannot be checked is listed in notes.
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-
-from dataclasses import replace
 
 import numpy as np
 from PIL import Image
@@ -42,6 +40,15 @@ from .model import NATIVE_KINDS, Capture, Component, Element, Rect
 
 INK_DELTA_E = 20.0
 """ΔE from a text's background above which a pixel counts as glyph ink."""
+GLYPH_REACH = 2 / 3
+"""How far (dp) a glyph pixel's color is looked for on the other side. Shorter
+than the 1dp of the pixel rule: within 1dp of most glyph pixels there is both
+ink and background, so any change of a letter would fall inside that range."""
+GLYPH_DELTA_E = 20.0
+"""ΔE outside those colors above which a glyph pixel differs (the two
+platforms anti-alias glyphs differently)."""
+GLYPH_MIN_AREA = 0.4
+"""Area (dp²) of connected differing glyph pixels at which a text's glyphs differ."""
 GROUP_GAP = 4
 """Differing areas closer than this (dp) are reported as one finding."""
 MOVE_SEARCH = 8
@@ -120,6 +127,8 @@ class Result:
     """Logical-resolution mask: MASK_TEXT, MASK_NATIVE or 0 (compared)."""
     diff: np.ndarray
     """Logical-resolution differing pixels."""
+    notes: list[str] = field(default_factory=list)
+    """Text that is masked but could not be checked."""
 
     @property
     def open_findings(self) -> list[Finding]:
@@ -223,12 +232,13 @@ def _compare_rows(
 
     findings = _spacing_findings(base, rows, base_masked, texts) if aligned else []
     findings += _pixel_findings(base, target, bad, _to_logical(excluded, scale), texts, tol)
-    findings += _text_findings(base, target, text_regions, texts, tol)
+    text_findings, notes = _text_findings(base, target, text_regions, texts, tol)
+    findings += text_findings
     findings += _control_findings(base, target, tol)
     if aligned:
         for finding in findings:
             finding.target = _unwarp(finding.target, rows, scale)
-    return Result(name, base, original, target, findings, logical_mask, _to_logical(bad, scale))
+    return Result(name, base, original, target, findings, logical_mask, _to_logical(bad, scale), notes)
 
 
 def _spacing_findings(base: Side, rows: np.ndarray, base_masked: np.ndarray, texts: list[Element]) -> list[Finding]:
@@ -361,12 +371,13 @@ def _differing(a: np.ndarray, b: np.ndarray, excluded: np.ndarray, scale: int, l
     return bad
 
 
-def outside_range(pixels: np.ndarray, other: np.ndarray, scale: int) -> np.ndarray:
-    """ΔE from each pixel to the box of colors within 1dp on the other image.
+def outside_range(pixels: np.ndarray, other: np.ndarray, reach: int) -> np.ndarray:
+    """ΔE from each pixel to the box of colors within ``reach`` pixels on the
+    other image (1dp is ``scale`` pixels).
 
     Anti-aliased pixels are blends of their neighbors and fall inside.
     """
-    size = (2 * scale + 1, 2 * scale + 1, 1)
+    size = (2 * reach + 1, 2 * reach + 1, 1)
     low = ndi.minimum_filter(other, size=size, mode="nearest")
     high = ndi.maximum_filter(other, size=size, mode="nearest")
     return delta_e(pixels, np.clip(pixels, low, high))
@@ -392,10 +403,9 @@ def _pixel_findings(
     if count == 0:
         return []
     areas = ndi.sum(bad, labels, range(1, count + 1)) / scale**2
-    failing = set((np.nonzero(areas >= tol.min_cluster_area)[0] + 1).tolist())
     shapes = _small_on_shape(base, target, labels, areas, excluded, tol)
     findings = [_shape_finding(base, target, labels, rect, indices, area, total, texts) for rect, (indices, area, total) in shapes.items()]
-    kept = np.isin(labels, list(failing))
+    kept = np.isin(labels, np.nonzero(areas >= tol.min_cluster_area)[0] + 1)
     if not kept.any():
         return findings
     # Group nearby areas: one shifted card shows up as two edges.
@@ -480,8 +490,6 @@ def _small_on_shape(
     fails even though each differing sliver is small. Shapes larger than the
     search window (cards, photos) are left to ``min_cluster_area``.
     """
-    scale = base.scale
-    height, width = base.shape
     small = [i + 1 for i, area in enumerate(areas) if area < tol.min_cluster_area]
     if not small:
         return {}
@@ -663,8 +671,10 @@ def _ink(side: Side, region: np.ndarray, window: tuple[slice, slice]) -> Ink | N
     return Ink(rect, color, lines)
 
 
-def _text_findings(base: Side, target: Side, text: np.ndarray, texts: list[Element], tol: Tolerance) -> list[Finding]:
-    findings = []
+def _text_findings(
+    base: Side, target: Side, text: np.ndarray, texts: list[Element], tol: Tolerance
+) -> tuple[list[Finding], list[str]]:
+    findings, notes = [], []
     labels, _ = ndi.label(text, structure=EIGHT)
     height, width = text.shape
     for index, part in enumerate(ndi.find_objects(labels), start=1):
@@ -677,6 +687,7 @@ def _text_findings(base: Side, target: Side, text: np.ndarray, texts: list[Eleme
         label = f'text "{inside[0]}"' if inside else f"text at ({rect.x:.0f}, {rect.y:.0f})"
         a, b = _ink(base, region, (rows, cols)), _ink(target, region, (rows, cols))
         if a is None and b is None:
+            notes.append(f"{label}: no glyphs stand out from the background by ΔE {INK_DELTA_E:g} on either side; not checked")
             continue
         if b is None:
             findings.append(Finding("text_missing", label, f"{label} is not drawn in the target", a.rect, None))
@@ -685,12 +696,14 @@ def _text_findings(base: Side, target: Side, text: np.ndarray, texts: list[Eleme
             findings.append(Finding("text_extra", label, f"{label} is only drawn in the target", None, b.rect))
             continue
         dw, dh = b.rect.w - a.rect.w, b.rect.h - a.rect.h
+        same_breaks = a.lines == b.lines and (a.lines == 1 or abs(dw) <= tol.size)
         if a.lines > 1 or b.lines > 1:
             # Where a paragraph wraps is the platform's line breaking (e.g.
             # Japanese breaks per character on Android and per word on iOS),
             # so its line widths are not compared; height and lines are.
             dw = 0.0
-        if abs(dw) > tol.size or abs(dh) > tol.size:
+        sized = abs(dw) > tol.size or abs(dh) > tol.size
+        if sized:
             findings.append(
                 Finding("text_size", label, f"{label} is drawn {dw:+.1f} wider and {dh:+.1f} taller", a.rect, b.rect, {"delta": [round(dw, 2), round(dh, 2)]})
             )
@@ -716,7 +729,45 @@ def _text_findings(base: Side, target: Side, text: np.ndarray, texts: list[Eleme
             findings.append(
                 Finding("text_lines", label, f"{label} wraps to {b.lines} line(s) instead of {a.lines}", a.rect, b.rect, {"base_lines": a.lines, "target_lines": b.lines})
             )
-    return findings
+        if sized or distance > tol.color_delta_e:
+            continue
+        if not same_breaks:
+            notes.append(f"{label}: lines break differently on the two platforms; its glyphs are not compared")
+            continue
+        area = _glyph_difference(base, target, region, (rows, cols), a, b)
+        if area >= GLYPH_MIN_AREA:
+            findings.append(
+                Finding("text_glyphs", label, f"{label} is drawn with different glyphs over {area:.1f} dp²; the wording may differ", a.rect, b.rect, {"area": round(area, 2)})
+            )
+    return findings, notes
+
+
+def _glyph_difference(base: Side, target: Side, region: np.ndarray, window: tuple[slice, slice], a: Ink, b: Ink) -> float:
+    """Largest connected area (dp²) where the text's pixels differ.
+
+    Each glyph lands at a slightly different subpixel position on each
+    platform, so along a line the offsets add up; the target is mapped so
+    that both ink boxes line up at their start and end before comparing.
+    Measured on both platforms' renderings with the test font: matching
+    text differs over at most 0.11 dp², one changed letter over 0.78 dp² or
+    more.
+    """
+    scale = base.scale
+    rows, cols = window
+    ys = np.arange(rows.start * scale, rows.stop * scale)
+    xs = np.arange(cols.start * scale, cols.stop * scale)
+    mapped_y = np.rint(b.rect.y * scale + (ys - a.rect.y * scale) * (b.rect.h / a.rect.h)).astype(int)
+    mapped_x = np.rint(b.rect.x * scale + (xs - a.rect.x * scale) * (b.rect.w / a.rect.w)).astype(int)
+    height, width = target.lab.shape[:2]
+    mapped = target.lab[np.ix_(np.clip(mapped_y, 0, height - 1), np.clip(mapped_x, 0, width - 1))]
+    own = base.lab[ys[0] : ys[-1] + 1, xs[0] : xs[-1] + 1]
+    reach = max(1, round(GLYPH_REACH * scale))
+    differs = np.maximum(outside_range(own, mapped, reach), outside_range(mapped, own, reach)) > GLYPH_DELTA_E
+    differs &= np.kron(region, np.ones((scale, scale), dtype=bool))
+    if not differs.any():
+        return 0.0
+    labels, count = ndi.label(differs, structure=EIGHT)
+    return float(ndi.sum(differs, labels, range(1, count + 1)).max()) / scale**2
 
 
 def _inside(point: tuple[float, float], rect: Rect) -> bool:
