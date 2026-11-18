@@ -1,4 +1,4 @@
-# Capture format (`twinshot/capture@3`)
+# Capture format (`twinshot/capture@4`)
 
 A capture is a directory with `capture.json` and the screenshot it names,
 for one rendered screen. Anything that writes this format can feed
@@ -8,7 +8,7 @@ one subdirectory per screen, named the same on both platforms.
 
 ```json
 {
-  "schema": "twinshot/capture@3",
+  "schema": "twinshot/capture@4",
   "platform": "android",
   "scale": 3.0,
   "size": [402, 874],
@@ -25,8 +25,7 @@ one subdirectory per screen, named the same on both platforms.
 | `scale` | Screenshot pixels per logical unit (dp / pt). |
 | `size` | Rendering size in logical units. |
 | `elements` | Text frames and platform controls. Order does not matter. |
-| `text_mask` | Optional image at screenshot resolution whose non-black pixels are glyphs (written by the iOS helper). |
-| `components` | Optional. Composables called from the app's code: `name`, `source` (`File.kt:line`), `frame`, and `path` (the app composables it is inside). Used only to name findings. |
+| `components` | Optional. App composables or SwiftUI views: `name`, `source` (`File.kt:line`, empty for iOS), `frame`, and `path` (the app composables it is inside). Used only to name findings. |
 
 Element fields:
 
@@ -34,8 +33,11 @@ Element fields:
 |---|---|
 | `kind` | `text`, or a platform control: `switch`, `checkbox`, `radio`, `slider`, `progress`, `picker`, `textfield`. |
 | `frame` | `[x, y, width, height]` in logical units. |
-| `text` | Visible text, for `text`. Optional; used to name findings. |
+| `text` | Required string for `kind: text`. Compared exactly after regions are paired by position. |
 
-Text can be given as frames, as a mask, or both. Everything else on screen
+Version 4 requires text frames and strings on both platforms. Older captures
+must be rendered again; there is no conversion or compatibility mode.
+
+Everything else on screen
 (cards, images, dividers, backgrounds) is compared as pixels and needs no
 entry.

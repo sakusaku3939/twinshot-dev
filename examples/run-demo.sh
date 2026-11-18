@@ -12,7 +12,7 @@ UDID=${UDID:-$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | hea
 rm -rf "$OUT"
 
 (cd ios && xcodegen generate --quiet)
-TEST_RUNNER_TWINSHOT_OUT="$OUT/ios" TEST_RUNNER_TWINSHOT_FONTS="$ROOT/fonts" xcodebuild test -quiet \
+TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 TEST_RUNNER_TWINSHOT_OUT="$OUT/ios" TEST_RUNNER_TWINSHOT_FONTS="$ROOT/fonts" xcodebuild test -quiet \
     -project ios/ProfileApp.xcodeproj -scheme ProfileApp \
     -destination "id=$UDID" -derivedDataPath "$OUT/DerivedData"
 

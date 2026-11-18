@@ -37,8 +37,6 @@ class Screen:
     switch_at: tuple[int, int] = (140, 168)
     button_label: str | None = None
     """When set, the card is a button with this title drawn on it."""
-    text_as_mask: bool = False
-    """Report text as a glyph mask (like the iOS capture) instead of element frames."""
     shift: tuple[int, int] = (0, 0)
     """Moves all content."""
     extra: list[Callable[[ImageDraw.ImageDraw], None]] = field(default_factory=list)
@@ -57,15 +55,11 @@ def render(screen: Screen, out_dir: Path) -> Capture:
     image = Image.new("RGB", (screen.size[0] * SCALE, screen.size[1] * SCALE), screen.background)
     draw = ImageDraw.Draw(image)
     elements: list[Element] = []
-    glyphs = Image.new("L", image.size, 0)
-    glyph_draw = ImageDraw.Draw(glyphs)
 
     def text(position, string, fill, font, anchor=None):
         draw.text(position, string, fill=fill, font=font, anchor=anchor)
-        glyph_draw.text(position, string, fill=255, font=font, anchor=anchor)
         left, top, right, bottom = draw.textbbox(position, string, font=font, anchor=anchor)
-        if not screen.text_as_mask:
-            elements.append(Element("text", Rect(left / SCALE, top / SCALE, (right - left) / SCALE, (bottom - top) / SCALE), string))
+        elements.append(Element("text", Rect(left / SCALE, top / SCALE, (right - left) / SCALE, (bottom - top) / SCALE), string))
 
     x, y, w, h = screen.card
     x, y = x + sx, y + sy
@@ -99,10 +93,6 @@ def render(screen: Screen, out_dir: Path) -> Capture:
 
     path = out_dir / "screenshot.png"
     image.save(path)
-    mask = None
-    if screen.text_as_mask:
-        mask = out_dir / "text-mask.png"
-        glyphs.save(mask)
-    capture = Capture(out_dir.name, screen.platform, SCALE, screen.size, path, elements, mask)
+    capture = Capture(out_dir.name, screen.platform, SCALE, screen.size, path, elements)
     capture.save(out_dir)
     return Capture.load(out_dir)
