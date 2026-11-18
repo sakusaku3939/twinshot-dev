@@ -153,8 +153,8 @@ Missing view-debug data or an unsupported serialized text format fails the
 capture explicitly. This dependency is for simulator tests, never app targets.
 
 Each call writes one capture directory. Name screens the same on both sides.
-The CLI pairs directories by name; differently named previews can be compared
-by passing the two individual capture directories directly.
+The CLI pairs output directories by name. Preview source names can differ;
+write the corresponding captures to directories with the same name.
 
 Pass the app's source directory as `sources` to record which composable of
 the app's code draws each place (from the source information the Compose
