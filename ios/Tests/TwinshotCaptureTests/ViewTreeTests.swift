@@ -1,0 +1,49 @@
+import SwiftUI
+@testable import TwinshotCapture
+import XCTest
+
+@MainActor
+final class ViewTreeTests: XCTestCase {
+    func testTextAcrossHostingTreesAndScrollCoordinates() throws {
+        for (name, screen, expected) in ViewTreeFixtures.screens {
+            var texts: [ViewTree.Object] = [], components: [ViewTree.Object] = []
+            _ = try Twinshot.render(screen, size: CGSize(width: 402, height: 600), scale: 3) { root in
+                (texts, components) = try ViewTree.read(root)
+            }
+            XCTAssertEqual(Set(texts.compactMap { $0["text"] as? String }), Set(expected), name)
+            XCTAssertEqual(texts.count, expected.count, "duplicates: \(name)")
+            XCTAssertTrue(texts.allSatisfy { !ViewTree.frame($0).isEmpty }, name)
+            if name == "plain" {
+                XCTAssertTrue(components.contains { ($0["name"] as? String)?.hasSuffix("NamedCard") == true }, "\(components)")
+            }
+        }
+    }
+
+    func testExactUnicodeAndStyledRuns() throws {
+        let strings = ["ばなな", "ぱなな", "土曜日", "士曜日", "128", "123", "Quote: \"Ada\" {braces}\nSecond line", "", "Emoji 👋", "Literal {\nraw\n} text"]
+        let screen = VStack(alignment: .leading) {
+            ForEach(strings.filter { !$0.isEmpty }, id: \.self) { Text(verbatim: $0) }
+            Text("Hello ") + Text("world").bold()
+        }
+        var texts: [ViewTree.Object] = []
+        _ = try Twinshot.render(screen, size: CGSize(width: 402, height: 600), scale: 3) { root in
+            (texts, _) = try ViewTree.read(root)
+        }
+        XCTAssertEqual(Set(texts.compactMap { $0["text"] as? String }), Set(strings.filter { !$0.isEmpty } + ["Hello world"]))
+    }
+
+    func testUnsupportedAttributedStringFails() {
+        XCTAssertThrowsError(try ViewTree.plainText("not an attributed string"))
+    }
+
+    func testMissingLaunchSettingFailsBeforeRendering() throws {
+        let old = getenv("SWIFTUI_VIEW_DEBUG").map { String(cString: $0) }
+        unsetenv("SWIFTUI_VIEW_DEBUG")
+        defer { if let old { setenv("SWIFTUI_VIEW_DEBUG", old, 1) } }
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertThrowsError(try Twinshot.capture(size: CGSize(width: 100, height: 100), to: out) { Text("Hello") }) {
+            guard case Twinshot.CaptureError.debugDataUnavailable = $0 else { return XCTFail("\($0)") }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
+    }
+}

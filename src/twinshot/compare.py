@@ -2,7 +2,7 @@
 
 Pass/fail uses no structure at all:
 
-1. **Mask.** Text (element frames, or the glyph mask from rendering twice)
+1. **Mask.** Text frames
    and platform controls of *both* sides are masked on both images.
 2. **One pixel rule.** At screenshot resolution, a pixel differs when its
    color lies outside the range of colors within 1dp/pt on the other image
@@ -18,16 +18,16 @@ or less vertical space is reported once as ``spacing`` instead of
 everything below it differing. Alignment never makes a failing screen pass.
 
 Everything else only explains: nearby differing areas are grouped into one
-finding, named after nearby text, with both colors and, when shifting the
+finding, named after its containing app component, with both colors and, when shifting the
 area makes it match, how far it moved. Masked text is checked separately
-(present on both sides, drawn size, position, color, lines, glyphs) and
+(present on both sides, drawn size, position, color, lines, strings) and
 controls by position. Text that cannot be checked is listed in notes.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from PIL import Image
@@ -40,21 +40,10 @@ from .model import NATIVE_KINDS, Capture, Component, Element, Rect
 
 INK_DELTA_E = 20.0
 """ΔE from a text's background above which a pixel counts as glyph ink."""
-GLYPH_REACH = 2 / 3
-"""How far (dp) a glyph pixel's color is looked for on the other side. Shorter
-than the 1dp of the pixel rule: within 1dp of most glyph pixels there is both
-ink and background, so any change of a letter would fall inside that range."""
-GLYPH_DELTA_E = 20.0
-"""ΔE outside those colors above which a glyph pixel differs (the two
-platforms anti-alias glyphs differently)."""
-GLYPH_MIN_AREA = 0.4
-"""Area (dp²) of connected differing glyph pixels at which a text's glyphs differ."""
 GROUP_GAP = 4
 """Differing areas closer than this (dp) are reported as one finding."""
 MOVE_SEARCH = 8
 """How far (dp) a differing area is shifted to find out whether it moved."""
-WORD_GAP = 3
-"""Glyphs closer than this (dp) on the same line form one text."""
 SHAPE_SHARE = 0.05
 """Differing areas too small to fail on their own still fail when together
 they cover this share of the shape they are on (a small icon drawn larger)."""
@@ -81,8 +70,6 @@ class Side:
     logical: np.ndarray
     """CIELAB at 1px per dp/pt."""
     elements: list[Element]
-    glyphs: np.ndarray | None
-    """Full-resolution glyph mask from the capture's ``text_mask``."""
 
     @property
     def scale(self) -> int:
@@ -149,12 +136,7 @@ class Result:
 
 def prepare(capture: Capture) -> Side:
     rgb, logical = load_screenshot(capture.screenshot, capture.size)
-    glyphs = None
-    if capture.text_mask is not None:
-        glyphs = np.asarray(Image.open(capture.text_mask).convert("L")) > 0
-        if glyphs.shape != rgb.shape[:2]:
-            raise ValueError(f"{capture.text_mask}: size {glyphs.shape[::-1]} differs from the screenshot")
-    return Side(capture, rgb, rgb8_to_lab(rgb), logical, list(capture.elements), glyphs)
+    return Side(capture, rgb, rgb8_to_lab(rgb), logical, list(capture.elements))
 
 
 def _warp(side: Side, rows: np.ndarray) -> Side:
@@ -167,12 +149,12 @@ def _warp(side: Side, rows: np.ndarray) -> Side:
     def moved(y: float) -> float:
         return float(np.searchsorted(rows, y * scale)) / scale
 
-    elements = [
-        Element(e.kind, Rect(e.frame.x, moved(e.frame.y), e.frame.w, moved(e.frame.y + e.frame.h) - moved(e.frame.y)), e.text)
-        for e in side.elements
-    ]
-    glyphs = side.glyphs[rows] if side.glyphs is not None else None
-    return Side(side.capture, rgb, side.lab[rows], logical, elements, glyphs)
+    def moved_rect(rect: Rect) -> Rect:
+        return Rect(rect.x, moved(rect.y), rect.w, moved(rect.y + rect.h) - moved(rect.y))
+
+    elements = [Element(e.kind, moved_rect(e.frame), e.text) for e in side.elements]
+    capture = replace(side.capture, components=[replace(c, frame=moved_rect(c.frame)) for c in side.capture.components])
+    return Side(capture, rgb, side.lab[rows], logical, elements)
 
 
 def _unwarp(rect: Rect | None, rows: np.ndarray, scale: int) -> Rect | None:
@@ -228,11 +210,10 @@ def _compare_rows(
     logical_mask = np.zeros(base.shape, dtype=np.uint8)
     logical_mask[_to_logical(text, scale)] = MASK_TEXT
     logical_mask[_to_logical(native, scale) & (logical_mask == 0)] = MASK_NATIVE
-    texts = [e for side in (base, target) for e in side.elements if e.kind == "text" and e.text]
 
-    findings = _spacing_findings(base, rows, base_masked, texts) if aligned else []
-    findings += _pixel_findings(base, target, bad, _to_logical(excluded, scale), texts, tol)
-    text_findings, notes = _text_findings(base, target, text_regions, texts, tol)
+    findings = _spacing_findings(base, rows, base_masked) if aligned else []
+    findings += _pixel_findings(base, target, bad, _to_logical(excluded, scale), tol)
+    text_findings, notes = _text_findings(base, target, text_regions, tol)
     findings += text_findings
     findings += _control_findings(base, target, tol)
     if aligned:
@@ -241,7 +222,7 @@ def _compare_rows(
     return Result(name, base, original, target, findings, logical_mask, _to_logical(bad, scale), notes)
 
 
-def _spacing_findings(base: Side, rows: np.ndarray, base_masked: np.ndarray, texts: list[Element]) -> list[Finding]:
+def _spacing_findings(base: Side, rows: np.ndarray, base_masked: np.ndarray) -> list[Finding]:
     findings = []
     width = base.shape[1]
     reported = stretches(rows, base.lab, base_masked, base.scale, SPACING_LIMIT)
@@ -263,15 +244,13 @@ def _spacing_findings(base: Side, rows: np.ndarray, base_masked: np.ndarray, tex
         )
     for y, shift in reported:
         rect = Rect(0, y, width, 1)
-        below = [t for t in texts if t.frame.y >= y]
-        near = f' above "{min(below, key=lambda t: t.frame.y).text}"' if below else ""
-        label = f"spacing at y={y:.0f}{near}"
+        label = f"spacing at y={y:.0f}"
         direction = "more" if shift > 0 else "less"
         findings.append(
             Finding(
                 "spacing",
                 label,
-                f"the target has {abs(shift):.1f} dp {direction} vertical space at y={y:.0f}{near}",
+                f"the target has {abs(shift):.1f} dp {direction} vertical space at y={y:.0f}",
                 rect,
                 rect,
                 {"shift": shift},
@@ -313,11 +292,6 @@ def _masks(base: Side, target: Side) -> tuple[np.ndarray, np.ndarray, np.ndarray
             else:
                 text[_rect_pixels(element.frame, scale, shape, pad=scale)] = True
                 regions[_rect_pixels(element.frame, 1, base.shape, pad=0)] = True
-        if side.glyphs is not None:
-            glyphs = side.glyphs
-            text |= ndi.binary_dilation(glyphs, structure=np.ones((2 * scale + 1, 2 * scale + 1), dtype=bool))
-            # Join glyphs along the line only, so stacked texts stay apart.
-            regions |= ndi.binary_dilation(_to_logical(glyphs, scale), structure=np.ones((1, 2 * WORD_GAP + 1), dtype=bool))
     return text, native, regions
 
 
@@ -396,7 +370,7 @@ def clusters(mask: np.ndarray) -> list[tuple[int, tuple[int, int, int, int]]]:
 
 
 def _pixel_findings(
-    base: Side, target: Side, bad: np.ndarray, excluded: np.ndarray, texts: list[Element], tol: Tolerance
+    base: Side, target: Side, bad: np.ndarray, excluded: np.ndarray, tol: Tolerance
 ) -> list[Finding]:
     scale = base.scale
     labels, count = ndi.label(bad, structure=EIGHT)
@@ -404,7 +378,7 @@ def _pixel_findings(
         return []
     areas = ndi.sum(bad, labels, range(1, count + 1)) / scale**2
     shapes = _small_on_shape(base, target, labels, areas, excluded, tol)
-    findings = [_shape_finding(base, target, labels, rect, indices, area, total, texts) for rect, (indices, area, total) in shapes.items()]
+    findings = [_shape_finding(base, target, labels, rect, indices, area, total) for rect, (indices, area, total) in shapes.items()]
     kept = np.isin(labels, np.nonzero(areas >= tol.min_cluster_area)[0] + 1)
     if not kept.any():
         return findings
@@ -423,7 +397,7 @@ def _pixel_findings(
         selected = pixels[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
         color_a = lab_to_hex(np.median(base.lab[window][selected], axis=0))
         color_b = lab_to_hex(np.median(target.lab[window][selected], axis=0))
-        label = _area_label(rect, texts, _components(base, target))
+        label = _area_label(rect, _components(base, target))
         details = {"area": round(area, 1), "base_color": color_a, "target_color": color_b}
         message = f"{label} differs over {area:.0f} dp² ({color_a} → {color_b})"
         moved = _movement(base, target, excluded, rect, tol)
@@ -431,15 +405,15 @@ def _pixel_findings(
             details["moved"] = list(moved)
             message += f"; it matches when moved by ({moved[0]:+d}, {moved[1]:+d})"
         findings.append(Finding("pixels", label, message, rect, rect, details))
-    return _merge_moves(findings, texts, _components(base, target))
+    return _merge_moves(findings, _components(base, target))
 
 
 def _components(base: Side, target: Side) -> list[Component]:
-    """The side that recorded components (Android) names the findings."""
-    return base.capture.components or target.capture.components
+    """Prefer the side being fixed; either platform can supply components."""
+    return target.capture.components or base.capture.components
 
 
-def _merge_moves(findings: list[Finding], texts: list[Element], components: list[Component]) -> list[Finding]:
+def _merge_moves(findings: list[Finding], components: list[Component]) -> list[Finding]:
     """One moved shape leaves two differing areas (where it was and where it is)
     that both match after the same shift: report them as one finding."""
     merged: list[Finding] = []
@@ -462,7 +436,7 @@ def _merge_moves(findings: list[Finding], texts: list[Element], components: list
         x0, y0 = min(a.x, b.x), min(a.y, b.y)
         rect = Rect(x0, y0, max(a.x + a.w, b.x + b.w) - x0, max(a.y + a.h, b.y + b.h) - y0)
         area = partner.details["area"] + finding.details["area"]
-        label = _area_label(rect, texts, components)
+        label = _area_label(rect, components)
         partner.label, partner.base, partner.target = label, rect, rect
         partner.details["area"] = round(area, 1)
         partner.message = (
@@ -513,14 +487,14 @@ def _small_on_shape(
 
 def _shape_finding(
     base: Side, target: Side, labels: np.ndarray, bounds: tuple[int, int, int, int], indices: list[int],
-    shape_area: float, total: float, texts: list[Element],
+    shape_area: float, total: float,
 ) -> Finding:
     x0, y0, x1, y1 = bounds
     rect = Rect(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
     pixels = np.isin(labels, indices)
     color_a = lab_to_hex(np.median(base.lab[pixels], axis=0))
     color_b = lab_to_hex(np.median(target.lab[pixels], axis=0))
-    label = _area_label(rect, texts, _components(base, target)).replace("area at", "shape at", 1)
+    label = _area_label(rect, _components(base, target)).replace("area at", "shape at", 1)
     share = total / shape_area
     return Finding(
         "pixels",
@@ -606,19 +580,15 @@ def _movement(base: Side, target: Side, excluded: np.ndarray, rect: Rect, tol: T
     return best
 
 
-def _area_label(rect: Rect, texts: list[Element], components: list[Component] = ()) -> str:
+def _area_label(rect: Rect, components: list[Component] = ()) -> str:
     """Where an area is: the innermost app component containing its center
-    when the capture has components, otherwise the nearest text."""
+    when the capture has components, otherwise its coordinates."""
     x, y, w, h = (round(v) for v in rect.to_list())
     position = f"area at ({x}, {y}) {w}x{h}"
     component = _component_at(rect.center, components)
     if component is not None:
         return f"{position} in {component.describe()}"
-    if not texts:
-        return position
-    cx, cy = rect.center
-    nearest = min(texts, key=lambda t: math.dist(t.frame.center, (cx, cy)))
-    return f'{position} near "{nearest.text}"'
+    return position
 
 
 # --------------------------------------------------------------------------
@@ -672,7 +642,7 @@ def _ink(side: Side, region: np.ndarray, window: tuple[slice, slice]) -> Ink | N
 
 
 def _text_findings(
-    base: Side, target: Side, text: np.ndarray, texts: list[Element], tol: Tolerance
+    base: Side, target: Side, text: np.ndarray, tol: Tolerance
 ) -> tuple[list[Finding], list[str]]:
     findings, notes = [], []
     labels, _ = ndi.label(text, structure=EIGHT)
@@ -683,11 +653,20 @@ def _text_findings(
         cols = slice(max(part[1].start - 1, 0), min(part[1].stop + 1, width))
         region = labels[rows, cols] == index
         rect = Rect(cols.start, rows.start, cols.stop - cols.start, rows.stop - rows.start)
-        inside = [t.text for t in texts if _inside(t.frame.center, rect)]
-        label = f'text "{inside[0]}"' if inside else f"text at ({rect.x:.0f}, {rect.y:.0f})"
+        label = _area_label(rect, _components(base, target)).replace("area at", "text at", 1)
+        # Pair by region only. Wording is the value being checked, never a
+        # matching key. Joining runs also allows different view decomposition.
+        def wording(side: Side) -> str:
+            elements = [e for e in side.elements if e.kind == "text" and _inside(e.frame.center, rect)]
+            return "".join(e.text for e in sorted(elements, key=lambda e: (e.frame.y, e.frame.x)))
+
+        expected, actual = wording(base), wording(target)
+        if expected != actual:
+            findings.append(Finding("text_content", label, f"{label} says {actual!r} instead of {expected!r}", rect, rect,
+                                    {"expected": expected, "actual": actual}))
         a, b = _ink(base, region, (rows, cols)), _ink(target, region, (rows, cols))
         if a is None and b is None:
-            notes.append(f"{label}: no glyphs stand out from the background by ΔE {INK_DELTA_E:g} on either side; not checked")
+            notes.append(f"{label}: no glyphs stand out from the background by ΔE {INK_DELTA_E:g} on either side; drawn style not checked (wording checked)")
             continue
         if b is None:
             findings.append(Finding("text_missing", label, f"{label} is not drawn in the target", a.rect, None))
@@ -696,7 +675,6 @@ def _text_findings(
             findings.append(Finding("text_extra", label, f"{label} is only drawn in the target", None, b.rect))
             continue
         dw, dh = b.rect.w - a.rect.w, b.rect.h - a.rect.h
-        same_breaks = a.lines == b.lines and (a.lines == 1 or abs(dw) <= tol.size)
         if a.lines > 1 or b.lines > 1:
             # Where a paragraph wraps is the platform's line breaking (e.g.
             # Japanese breaks per character on Android and per word on iOS),
@@ -729,45 +707,7 @@ def _text_findings(
             findings.append(
                 Finding("text_lines", label, f"{label} wraps to {b.lines} line(s) instead of {a.lines}", a.rect, b.rect, {"base_lines": a.lines, "target_lines": b.lines})
             )
-        if sized or distance > tol.color_delta_e:
-            continue
-        if not same_breaks:
-            notes.append(f"{label}: lines break differently on the two platforms; its glyphs are not compared")
-            continue
-        area = _glyph_difference(base, target, region, (rows, cols), a, b)
-        if area >= GLYPH_MIN_AREA:
-            findings.append(
-                Finding("text_glyphs", label, f"{label} is drawn with different glyphs over {area:.1f} dp²; the wording may differ", a.rect, b.rect, {"area": round(area, 2)})
-            )
     return findings, notes
-
-
-def _glyph_difference(base: Side, target: Side, region: np.ndarray, window: tuple[slice, slice], a: Ink, b: Ink) -> float:
-    """Largest connected area (dp²) where the text's pixels differ.
-
-    Each glyph lands at a slightly different subpixel position on each
-    platform, so along a line the offsets add up; the target is mapped so
-    that both ink boxes line up at their start and end before comparing.
-    Measured on both platforms' renderings with the test font: matching
-    text differs over at most 0.11 dp², one changed letter over 0.78 dp² or
-    more.
-    """
-    scale = base.scale
-    rows, cols = window
-    ys = np.arange(rows.start * scale, rows.stop * scale)
-    xs = np.arange(cols.start * scale, cols.stop * scale)
-    mapped_y = np.rint(b.rect.y * scale + (ys - a.rect.y * scale) * (b.rect.h / a.rect.h)).astype(int)
-    mapped_x = np.rint(b.rect.x * scale + (xs - a.rect.x * scale) * (b.rect.w / a.rect.w)).astype(int)
-    height, width = target.lab.shape[:2]
-    mapped = target.lab[np.ix_(np.clip(mapped_y, 0, height - 1), np.clip(mapped_x, 0, width - 1))]
-    own = base.lab[ys[0] : ys[-1] + 1, xs[0] : xs[-1] + 1]
-    reach = max(1, round(GLYPH_REACH * scale))
-    differs = np.maximum(outside_range(own, mapped, reach), outside_range(mapped, own, reach)) > GLYPH_DELTA_E
-    differs &= np.kron(region, np.ones((scale, scale), dtype=bool))
-    if not differs.any():
-        return 0.0
-    labels, count = ndi.label(differs, structure=EIGHT)
-    return float(ndi.sum(differs, labels, range(1, count + 1)).max()) / scale**2
 
 
 def _inside(point: tuple[float, float], rect: Rect) -> bool:

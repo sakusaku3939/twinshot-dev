@@ -22,7 +22,7 @@ targets:
   ProfileAppTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [ProfileAppTests]
+    sources: [ProfileAppTests, ../../ios/Tests/TwinshotCaptureTests/ViewTreeFixtures.swift]
     dependencies:
       - target: ProfileApp
       - package: TwinshotCapture

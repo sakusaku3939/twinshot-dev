@@ -24,9 +24,8 @@ def both_ways(tmp_path: Path, base: Screen, target: Screen):
     return compare(a, b, Tolerance()), compare(b, a, Tolerance())
 
 
-@pytest.mark.parametrize("as_mask", [False, True], ids=["text-frames", "text-mask"])
-def test_identical_screens_pass(tmp_path, as_mask):
-    screen = Screen(text_as_mask=as_mask)
+def test_identical_screens_pass(tmp_path):
+    screen = Screen()
     for result in both_ways(tmp_path, screen, screen):
         assert result.passed, result.findings
         assert result.coverage()["compared"] > 0.8
@@ -100,9 +99,8 @@ def test_small_drawing_is_reported(tmp_path):
         assert "pixels" in checks(result)
 
 
-@pytest.mark.parametrize("as_mask", [False, True], ids=["text-frames", "text-mask"])
-def test_text_checks(tmp_path, as_mask):
-    base = Screen(text_as_mask=as_mask)
+def test_text_checks(tmp_path):
+    base = Screen()
     a, b = pair(tmp_path, base, base.but(title_color="#D93025"))
     assert "text_color" in checks(compare(a, b, Tolerance()))
     a, b = pair(tmp_path / "2", base, base.but(title_size=22))
@@ -111,16 +109,15 @@ def test_text_checks(tmp_path, as_mask):
     assert "text_position" in checks(compare(a, b, Tolerance()))
 
 
-@pytest.mark.parametrize("as_mask", [False, True], ids=["text-frames", "text-mask"])
-def test_text_only_on_one_side_is_reported(tmp_path, as_mask):
-    base = Screen(text_as_mask=as_mask)
+def test_text_only_on_one_side_is_reported(tmp_path):
+    base = Screen()
     base_to_target, target_to_base = both_ways(tmp_path, base, base.but(title=""))
     assert "text_missing" in checks(base_to_target)
     assert "text_extra" in checks(target_to_base)
 
 
 def test_button_title_is_masked_but_shape_is_compared(tmp_path):
-    button = Screen(button_label="Follow", text_as_mask=True)
+    button = Screen(button_label="Follow")
     for result in both_ways(tmp_path, button, button):
         assert result.passed, result.findings
     for result in both_ways(tmp_path / "2", button, button.but(card_radius=0)):
@@ -259,16 +256,81 @@ def test_findings_are_named_after_app_components(tmp_path):
     assert "in Box (Profile.kt:44) in ProfileScreen > ProfileCard" in finding.message
 
 
-@pytest.mark.parametrize("as_mask", [False, True], ids=["text-frames", "text-mask"])
-def test_reworded_text_of_the_same_size_is_reported(tmp_path, as_mask):
+def test_reworded_text_of_the_same_size_is_reported(tmp_path):
     # "Hallo" takes the same space as "Hello": size and position match.
-    base = Screen(text_as_mask=as_mask)
+    base = Screen()
     for result in both_ways(tmp_path, base, base.but(title="Hallo")):
-        assert checks(result) == {"text_glyphs"}, [f.message for f in result.findings]
+        assert checks(result) == {"text_content"}, [f.message for f in result.findings]
 
 
 def test_text_that_does_not_stand_out_is_noted(tmp_path):
-    faint = Screen(title_color="#E3E4E8", text_as_mask=True)
+    faint = Screen(title_color="#E3E4E8")
     for result in both_ways(tmp_path, faint, faint):
         assert result.passed
         assert any("not checked" in note for note in result.notes), result.notes
+
+
+@pytest.mark.parametrize("expected,actual", [("ばなな", "ぱなな"), ("土曜日", "士曜日"), ("128", "123")])
+def test_small_wording_changes_are_checked_without_glyph_inference(tmp_path, expected, actual):
+    # Identical pixels isolate string checking from the style and pixel tests.
+    a, b = pair(tmp_path, Screen(), Screen())
+    a.elements[0].text, b.elements[0].text = expected, actual
+    for result, values in ((compare(a, b, Tolerance()), (expected, actual)), (compare(b, a, Tolerance()), (actual, expected))):
+        (finding,) = result.open_findings
+        assert finding.check == "text_content"
+        assert (finding.details["expected"], finding.details["actual"]) == values
+
+
+def test_faint_wording_changes_and_deletion_are_not_skipped(tmp_path):
+    faint = Screen(title_color="#E3E4E8")
+    for i, title in enumerate(("Hallo", "")):
+        for result in both_ways(tmp_path / str(i), faint, faint.but(title=title)):
+            assert "text_content" in checks(result)
+
+
+def test_repeated_words_are_paired_by_location(tmp_path):
+    screen = Screen(title="Hello", button_label="Hello")
+    for result in both_ways(tmp_path, screen, screen.but(button_label="Hallo")):
+        content = [f for f in result.open_findings if f.check == "text_content"]
+        assert len(content) == 1
+        assert content[0].base.y < 96  # Button, not the identical title below it.
+
+
+def test_different_text_view_decomposition_preserves_wording(tmp_path):
+    from twinshot.model import Element
+
+    a, b = pair(tmp_path, Screen(), Screen())
+    original = b.elements.pop(0)
+    x, y, w, h = original.frame.to_list()
+    b.elements.extend([
+        Element("text", Rect(x, y, w / 2, h), "He"),
+        Element("text", Rect(x + w / 2, y, w / 2, h), "llo"),
+    ])
+    assert compare(a, b, Tolerance()).passed
+    assert compare(b, a, Tolerance()).passed
+
+
+def test_target_component_name_is_preferred(tmp_path):
+    from twinshot.model import Component
+
+    a, b = pair(tmp_path, Screen(), Screen(card_color="#007AFF"))
+    a.components = [Component("AndroidCard", "Card.kt:10", Rect(16, 16, 168, 80))]
+    b.components = [Component("IOSCard", "", Rect(16, 16, 168, 80))]
+    (finding,) = compare(a, b, Tolerance()).open_findings
+    assert "in IOSCard" in finding.message
+    assert "()" not in finding.message
+
+
+def test_capture_requires_text_strings_and_current_schema(tmp_path):
+    import json
+    from twinshot.model import Capture, Element
+
+    with pytest.raises(ValueError, match="must include a string"):
+        Element.from_dict({"kind": "text", "frame": [0, 0, 10, 10]})
+    a, _ = pair(tmp_path, Screen(), Screen())
+    path = a.screenshot.parent / "capture.json"
+    data = json.loads(path.read_text())
+    data["schema"] = "twinshot/capture@3"
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="unsupported schema"):
+        Capture.load(path)

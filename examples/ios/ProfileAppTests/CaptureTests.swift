@@ -14,12 +14,9 @@ final class CaptureTests: XCTestCase {
         .semibold: "NotoSansTwinshot-SemiBold",
         .bold: "NotoSansTwinshot-Bold",
     ]
-    /// Same metrics, no outlines: rendering with these finds where text is.
-    private static let blankFaces = faces.mapValues { $0.replacingOccurrences(of: "NotoSansTwinshot", with: "NotoSansTwinshotBlank") }
-
     override func setUp() async throws {
         let fonts = try XCTUnwrap(ProcessInfo.processInfo.environment["TWINSHOT_FONTS"], "set TEST_RUNNER_TWINSHOT_FONTS")
-        for name in Array(Self.faces.values) + Array(Self.blankFaces.values) {
+        for name in Self.faces.values {
             let url = URL(fileURLWithPath: fonts).appendingPathComponent("\(name).ttf") as CFURL
             CTFontManagerRegisterFontsForURL(url, .process, nil)
         }
@@ -38,8 +35,8 @@ final class CaptureTests: XCTestCase {
         try Twinshot.capture(
             size: CGSize(width: 402, height: 874),
             to: URL(fileURLWithPath: out).appendingPathComponent(name)
-        ) { showText in
-            view.environment(\.appFontFaces, showText ? Self.faces : Self.blankFaces)
+        ) {
+            view.environment(\.appFontFaces, Self.faces)
         }
     }
 }

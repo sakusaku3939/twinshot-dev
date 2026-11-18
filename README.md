@@ -7,23 +7,27 @@ whether the port *looks* the same: layout, spacing, sizes, colors, shapes,
 images and text. Differences the platforms are supposed to have are left
 out: glyph rendering and platform controls (switches, pickers).
 
-Either platform can be the reference. It needs **no element ids, no
-changes to how screens are built and no private APIs**: screens are rendered
-in isolation with the same test font on both sides and compared pixel by
-pixel, with text and platform controls masked. Intended differences are
-approved once, in a file reviewed like code.
+Either platform can be the reference. It needs **no element ids**: screens
+are rendered in isolation with the same test font on both sides and compared
+pixel by pixel, with text and platform controls masked. Tests supply the
+font and disable shadows through app-level entry points. The iOS helper
+uses internal SwiftUI view-debug APIs to read text and component bounds.
+Intended differences are approved once, in a file reviewed like code.
 
 ![Android base, iOS target with three planted differences, and the differing pixels](docs/demo-report.png)
 
 ```
 $ twinshot compare captures/android captures/ios
-FAIL profile: 6 finding(s), 91% pixel-compared (text 8%, controls 1%)
-  [pixels] area at (32, 168) 338x44 near "Follow" differs over 13446 dp² (#5B6CFF → #6C63FF)
-  [pixels] area at (124, 245) 10x69 near "128" differs over 162 dp² (#F4F5FA → #FFFFFF); it matches when moved by (+3, +0)
-  [pixels] area at (268, 245) 9x69 near "312" differs over 161 dp² (#F4F5FA → #FFFFFF); it matches when moved by (-3, +0)
-  [pixels] area at (142, 260) 1x37 near "4.2k" differs over 24 dp² (#F4F5FA → #FFFFFF); it matches when moved by (-1, +0)
-  [pixels] area at (259, 260) 1x37 near "4.2k" differs over 24 dp² (#F4F5FA → #FFFFFF); it matches when moved by (+1, +0)
-  [pixels] area at (152, 328) 56x56 near "Followers" differs over 2976 dp² (#06D6A0 → #2EC4B6)
+FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
+  [pixels] area at (32, 165) 338x44 in ProfileScreen differs over 13446 dp² (#5B6CFF → #6C63FF)
+  [pixels] area at (127, 241) 7x69 in ProfileScreen differs over 160 dp² (#F4F5FA → #FFFFFF); it matches when moved by (+3, +0)
+  [pixels] area at (268, 241) 7x69 in ProfileScreen differs over 160 dp² (#F4F5FA → #FFFFFF); it matches when moved by (-3, +0)
+  [pixels] area at (142, 257) 1x37 in ProfileScreen differs over 24 dp² (#F4F5FA → #FFFFFF); it matches when moved by (-1, +0)
+  [pixels] area at (259, 257) 1x37 in ProfileScreen differs over 24 dp² (#F4F5FA → #FFFFFF); it matches when moved by (+1, +0)
+  [pixels] area at (152, 325) 56x56 in ProfileScreen differs over 2968 dp² (#06D6A0 → #2EC4B6)
+  [text_position] text at (55, 251) 39x29 in ProfileScreen is offset by (+1.3, +0.0)
+  [text_position] text at (308, 251) 39x29 in ProfileScreen is offset by (-1.3, +0.0)
+  [text_position] text at (296, 280) 63x20 in ProfileScreen is offset by (-1.3, +0.0)
 ```
 
 > Status: prototype, validated on one sample screen (see [`examples/`](examples/)).
@@ -55,10 +59,10 @@ overlays are all handled the same way.
    pixel per paragraph.
 2. **Find text and controls.**
    - Android: text frames and controls from Compose's public semantics.
-   - iOS: the screen is rendered a second time with a *blank* twin of the
-     test font (same metrics, no outlines). Only glyph pixels change, and
-     they become a text mask. Controls are found in the rendered view
-     hierarchy by UIKit class (`UISwitch`, `UISlider`, ...).
+   - iOS: render once and read text frames, resolved strings and app view
+     names from SwiftUI's internal view-debug trees. Every hosting view is
+     visited, including separate List and Form rows. Controls are found in
+     the rendered view hierarchy by UIKit class (`UISwitch`, `UISlider`, ...).
 3. **Mask.** Text and controls of *both* sides are masked on both images.
 4. **Compare pixels.** At screenshot resolution, a pixel differs when its
    color lies outside the range of colors within 1dp on the other image by
@@ -77,19 +81,14 @@ overlays are all handled the same way.
    place with more or less vertical space becomes one `spacing` finding
    instead of everything below it differing, and many small steps that add
    up (every list item slightly taller) become one gradual `spacing` finding.
-7. **Explain.** Nearby differing areas become one finding with its position,
-   both colors, the nearest text, and, when shifting the area makes it
-   match, how far it moved. Masked text is checked per text: drawn on both
-   sides, drawn size, position, ink color, line count and glyphs. A text that
-   wraps is not compared by width: where a line breaks is the platform's line
-   breaking (Android breaks Japanese per character, iOS per word). Glyphs are
-   compared where both sides break the text the same way: the target's text
-   is stretched so both start and end line up (each glyph lands at a
-   slightly different subpixel position per platform), then its pixels must
-   be within ⅔dp of the same colors on the other side. This finds reworded
-   text of the same size, which iOS captures cannot state as a string. Text
-   that cannot be checked is listed as a note. Controls are checked by
-   position.
+7. **Explain.** Nearby differing areas become one finding with coordinates,
+   both colors, the containing app component, and, when shifting the area
+   makes it match, how far it moved. Text regions are paired by their overlap,
+   not by matching wording. Their strings are compared exactly; drawn size,
+   position, color and line count are checked separately. A text that wraps
+   is not compared by width because line breaking differs by platform.
+   Unmeasurable drawn styles are listed as notes, but their strings are
+   still checked. Controls are checked by position.
 
 ## Install
 
@@ -134,28 +133,37 @@ class CaptureTest {
 ```
 
 iOS, in a unit test hosted by the app, with the `TwinshotCapture` Swift
-package. Register the test font and its blank twin, and build the screen
-with either:
+package. Register the test font and build the screen:
 
 ```swift
 func testProfile() throws {
     try Twinshot.capture(
         size: CGSize(width: 402, height: 874),
         to: URL(fileURLWithPath: out).appendingPathComponent("profile")
-    ) { showText in
-        ProfileScreen().environment(\.appFontFaces, showText ? testFaces : blankFaces)
+    ) {
+        ProfileScreen().environment(\.appFontFaces, testFaces)
     }
 }
 ```
 
+Launch the iOS test process with `SWIFTUI_VIEW_DEBUG=287`. When using xcodebuild, set
+`TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287` in its environment (see Development).
+
+Missing view-debug data or an unsupported serialized text format fails the
+capture explicitly. This dependency is for simulator tests, never app targets.
+
 Each call writes one capture directory. Name screens the same on both sides.
+The CLI pairs output directories by name. Preview source names can differ;
+write the corresponding captures to directories with the same name.
 
 Pass the app's source directory as `sources` to record which composable of
 the app's code draws each place (from the source information the Compose
 compiler keeps in debug builds, as Layout Inspector does). Findings are then
 named like `in Icon (Snacks.kt:121) in Row > IconButton`. This works with
 recent Compose (checked with BOM 2026.09); with Compose 1.7 nothing is
-recorded and findings are named after nearby text.
+recorded and findings use coordinates. SwiftUI records app view names and
+ancestry, without source file or line information. Reports prefer the target
+platform's component names.
 
 ### 3. Compare
 
@@ -194,7 +202,7 @@ CODEOWNERS).
 | `text_missing` / `text_extra` | A line of text is drawn on one side only |
 | `text_size` / `text_position` | Drawn text differs in size or position |
 | `text_color` / `text_lines` | Ink color or line count differs |
-| `text_glyphs` | Text of the same size and color is drawn with different glyphs (`area`); the wording may differ |
+| `text_content` | Strings differ in the corresponding text region (`expected`, `actual`), including small Unicode differences |
 | `control_missing` / `control_extra` / `control_position` | A platform control is on one side only or offset |
 | `canvas` | The renderings have different sizes |
 
@@ -225,19 +233,21 @@ min_cluster_area = 6.0  # dp²
   long screens drift (reported as gradual spacing), and lines come out about
   0.15dp per character wider on one platform. Use whole sizes in tests.
 - The test font's line metrics assume 3x rendering.
-- Wording is compared by glyph shape, not as strings (iOS captures do not
-  say what text says). On both platforms' renderings, matching text differed
-  over at most 0.11 dp² and every one-letter rewording of 27 (Latin and
-  Japanese) over 0.78 dp² or more (`text_glyphs` fails at 0.4 dp²). A change
-  of a dot or a short stroke is not found (ばなな → ぱなな, 土 → 士).
-- Glyphs are not compared for text whose lines break differently on the two
-  platforms, nor for text that stands out from its background by less than
-  ΔE 20; both are listed as notes.
+- iOS text capture depends on SwiftUI's internal view-debug API and serialized
+  tree layout. Validated with iOS 26.5; other versions need verification. The
+  regression suite covers List, Form, lazy stacks, grids, nested scrolling,
+  navigation content, mixed styling and Unicode strings. UIKit navigation
+  titles are not present in this tree and remain pixel-compared.
+- Text regions that overlap are treated as one region; independently layered
+  text can be ambiguous. Strings are checked even when their color contrast
+  is too low to measure drawn size or color.
 - Truncated text (an ellipsis at the end) is cut at a different character on
   each platform and is reported; approve it.
 - Text that does not go through the app's font entry point (system fonts set
-  directly, text in images, emoji, scripts the test font lacks) is not
-  masked and is compared as pixels. The bundled test font covers Latin,
+  directly, emoji, scripts the test font lacks) has its string and frame
+  recorded when SwiftUI exposes it, but can still
+  cause font-driven layout or rendering differences. Text embedded in images
+  is compared only as pixels. The bundled test font covers Latin,
   Greek and Cyrillic; `fonts/make_test_fonts.py --japanese` makes a Japanese
   one.
 - iOS controls are found by the UIKit class SwiftUI draws them with, which
@@ -251,7 +261,7 @@ min_cluster_area = 6.0  # dp²
   refuses them; split long screens.
 - Composables drawn through a shared-element overlay
   (`renderInSharedTransitionScopeOverlay`) are missing from the recorded
-  components; findings there are named after nearby text.
+  components; findings there use coordinates when no containing component is recorded.
 - Shadows and blur are not compared; render without them (see Usage).
 
 ## Development
@@ -259,7 +269,7 @@ min_cluster_area = 6.0  # dp²
 ```sh
 uv sync
 uv run pytest
-xcodebuild test -scheme TwinshotCapture -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 xcodebuild test -scheme TwinshotCapture -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ./examples/run-demo.sh   # needs Xcode with a booted simulator and a JDK
 ```
 
@@ -269,7 +279,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and the
 ## License
 
 [Apache-2.0](LICENSE). The test fonts in [`fonts/`](fonts/) (Noto Sans
-Twinshot and its blank twin) are renamed modified versions of Noto Sans
+Twinshot) are renamed modified versions of Noto Sans
 ([`fonts/source/`](fonts/source/)) under the
 [SIL Open Font License](fonts/OFL.txt), made with
 [`fonts/make_test_fonts.py`](fonts/make_test_fonts.py).

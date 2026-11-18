@@ -38,7 +38,7 @@ import java.io.File
  */
 @OptIn(UiToolingDataApi::class)
 object Twinshot {
-    const val SCHEMA = "twinshot/capture@3"
+    const val SCHEMA = "twinshot/capture@4"
 
     fun capture(
         rule: AndroidComposeTestRule<*, out ComponentActivity>,
