@@ -1,20 +1,12 @@
 # twinshot
 
-Visual parity checker for iOS ⇔ Android UIs.
+iOS と Android の UI が見た目どおりに移植できているかを確かめるツールです。
 
-When a screen is ported from one platform to the other, twinshot tells you
-whether the port *looks* the same: layout, spacing, sizes, colors, shapes,
-images and text. Differences the platforms are supposed to have are left
-out: glyph rendering and platform controls (switches, pickers).
+画面を一方のプラットフォームからもう一方へ移植したとき、移植先が同じ*見た目*になっているか（レイアウト、余白、大きさ、色、形、画像、文字）を調べます。プラットフォームごとに違って当然の部分、つまり字形の描画と OS 標準の部品（スイッチ、ピッカーなど）は比較から外します。
 
-Either platform can be the reference. It needs **no element ids**: screens
-are rendered in isolation with the same test font on both sides and compared
-pixel by pixel, with text and platform controls masked. Tests supply the
-font and disable shadows through app-level entry points. The iOS helper
-uses internal SwiftUI view-debug APIs to read text and component bounds.
-Intended differences are approved once, in a file reviewed like code.
+どちらのプラットフォームも基準にできます。**要素の ID は不要です**。画面を両側で同じテスト用フォントを使って単体描画し、文字と OS 標準の部品を除いて画素単位で比べます。フォントの差し替えと影の無効化は、アプリ側に用意した入口を通してテストから行います。iOS の取得部分は、文字と部品の枠を読むために SwiftUI の内部 API（view-debug）を使います。意図した差は一度だけ承認し、コードと同じようにレビューされるファイルに記録します。
 
-![Android base, iOS target with three planted differences, and the differing pixels](docs/demo-report.png)
+![Android を基準に、3か所の差を入れた iOS と、異なる画素を並べた例](docs/demo-report.png)
 
 ```
 $ twinshot compare captures/android captures/ios
@@ -30,95 +22,55 @@ FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
   [text_position] text at (296, 280) 63x20 in ProfileScreen is offset by (-1.3, +0.0)
 ```
 
-> Status: prototype. See [Limitations](#limitations) for the screens it has been validated on.
+> 状態：試作段階です。検証済みの画面は[制限事項](#制限事項)を参照してください。
 
-## Scope
+## 対象範囲
 
-| In scope | Out of scope |
+| 対象 | 対象外 |
 |---|---|
-| Jetpack Compose and SwiftUI screens rendered in isolation with fixed data | Running apps on devices or emulators |
-| Layout, spacing, sizes, fills, outlines, lines, images | Status bar, safe areas, system navigation, dialogs, keyboards |
-| Text: string, drawn size, position, color, line count | Glyph rendering and the production font |
-| Platform controls: position | Their look, which belongs to the platform |
-| Approving intended differences | Shadows, blur, animation, transitions, pressed states |
-| | Tracking changes over time on one platform (use Roborazzi, swift-snapshot-testing, ...) |
+| 固定データで単体描画した Jetpack Compose と SwiftUI の画面 | 実機やエミュレータでのアプリの実行 |
+| レイアウト、余白、大きさ、塗り、枠線、線、画像 | ステータスバー、セーフエリア、システムのナビゲーション、ダイアログ、キーボード |
+| 文字：文字列、描画された大きさ、位置、色、行数 | 字形の描画と、製品で使うフォント |
+| OS 標準の部品：位置 | 部品の見た目（プラットフォームが決めるもの） |
+| 意図した差の承認 | 影、ぼかし、アニメーション、画面遷移、押下時の表示 |
+| | 一方のプラットフォームでの経時的な変化の追跡（Roborazzi、swift-snapshot-testing などを使う） |
 
-## How it works
+## 仕組み
 
-Pass/fail is one pixel comparison of the whole screen. Nothing about the
-screen's structure is guessed, so cards, photos, gradients, thin lines and
-overlays are all handled the same way.
+合否は画面全体を1回、画素で比べるだけで決まります。画面の構造は推測しないので、カード、写真、グラデーション、細い線、重なりをすべて同じ扱いで比べます。
 
-1. **Render.** Each screen is rendered off-device at the same logical size
-   and 3x scale on both platforms (e.g. 402×874): Compose on the JVM with
-   Robolectric, SwiftUI with `UIHostingController` in a unit test. Both use
-   the same test font (Noto Sans Twinshot, in [`fonts/`](fonts/)), so text
-   takes the same space. Its line height is set so that every line is a
-   whole number of pixels at 3x: Android rounds each line and iOS rounds a
-   paragraph's total, and with fractional lines the two drift apart by a
-   pixel per paragraph.
-2. **Find text and controls.**
-   - Android: text frames and controls from Compose's public semantics.
-   - iOS: render once and read text frames, resolved strings and app view
-     names from SwiftUI's internal view-debug trees. Every hosting view is
-     visited, including separate List and Form rows. Controls are found in
-     the rendered view hierarchy by UIKit class (`UISwitch`, `UISlider`, ...).
-3. **Mask.** Text and controls of *both* sides are masked on both images.
-4. **Compare pixels.** At screenshot resolution, a pixel differs when its
-   color lies outside the range of colors within 1dp on the other image by
-   more than `color_delta_e`, checked both ways. Anti-aliased edges are
-   blends of their neighbors and fall inside that range; a recolored fill, a
-   1dp line or a moved shape does not.
-5. **Fail on areas.** The screen fails when connected differing pixels reach
-   `min_cluster_area`, or when smaller differing areas on one shape (what is
-   drawn there, e.g. a 24dp icon) together cover 5% of it: an icon drawn a
-   size larger only differs in slivers along its strokes. Pass/fail ends
-   here: nothing after this step can turn a failing screen into a passing
-   one.
-6. **Align rows (failing screens only).** To explain the failure, the
-   target's rows are aligned to the base: a row of plain space that repeats
-   the row above may be skipped on either side, one pixel at a time; rows
-   with content always have to match. Then the screen is compared again. A
-   place with more or less vertical space becomes one `spacing` finding
-   instead of everything below it differing, and many small steps that add
-   up (every list item slightly taller) become one gradual `spacing` finding.
-7. **Explain.** Nearby differing areas become one finding with coordinates,
-   both colors, the containing app component, and, when shifting the area
-   makes it match, how far it moved. Text regions are paired by their overlap,
-   not by matching wording. Their strings are compared exactly; drawn size,
-   position, color and line count are checked separately. A text that wraps
-   is not compared by width because line breaking differs by platform.
-   Unmeasurable drawn styles are listed as notes, but their strings are
-   still checked. Controls are checked by position.
+1. **描画する。** 各画面を、両プラットフォームとも同じ論理サイズと3倍の解像度（例：402×874）で、端末を使わずに描画します。Compose は Robolectric で JVM 上に、SwiftUI は単体テストの中で `UIHostingController` を使って描きます。両側で同じテスト用フォント（Noto Sans Twinshot、[`fonts/`](fonts/)）を使うので、文字が同じ幅を取ります。このフォントは、3倍のときに各行の高さがちょうど整数の画素になるよう調整してあります。Android は行ごとに、iOS は段落の合計で端数を丸めるため、行の高さに端数があると、段落ごとに1画素ずつずれていくからです。
+2. **文字と標準部品を見つける。**
+   - Android：Compose の公開されたセマンティクス情報から、文字の枠と標準部品を取得します。
+   - iOS：1回描画し、SwiftUI の内部の view-debug ツリーから、文字の枠、表示される文字列、アプリのビューの名前を読み取ります。List や Form の行も含め、すべての hosting view をたどります。標準部品は、描画後のビュー階層を UIKit のクラス（`UISwitch`、`UISlider` など）で探します。
+3. **除外する。** *両側*の文字と標準部品の範囲を、両方の画像で比較から外します。
+4. **画素を比べる。** 画面の解像度のまま、ある画素の色が、相手の画像の1dp以内にある色の範囲から `color_delta_e` より大きく外れていれば「異なる」とします。これを両方向で調べます。アンチエイリアスのかかった縁は周囲の色の混ざりなので範囲に収まりますが、塗りの色の変更、1dpの線、動いた図形は収まりません。
+5. **面積で不合格にする。** つながった異なる画素の面積が `min_cluster_area` に達したとき、または1つの図形（例えば24dpのアイコン）の上にある小さな差を合計して、その図形の5%に達したときに不合格にします。1段階大きく描かれたアイコンは、線に沿った細い差にしかならないためです。合否はここで確定し、これより後の処理で不合格が合格に変わることはありません。
+6. **行をそろえる（不合格の画面だけ）。** 不合格の理由を説明するため、検査対象の行を基準にそろえます。直前の行をくり返すだけの余白の行は、1画素ずつ、どちら側でも読み飛ばせます。中身のある行は必ず一致させます。そのうえでもう一度比べます。余白が多い・少ない箇所は、その下がすべて異なるのではなく、1件の `spacing` として報告します。小さなずれが積み重なる場合（リストの各項目が少しずつ高いなど）は、1件のなだらかな `spacing` として報告します。
+7. **説明する。** 近くの異なる範囲は1件の指摘にまとめ、座標、両側の色、含まれるアプリの部品名、ずらすと一致する場合はそのずれ量を添えます。文字の範囲は、文言ではなく重なりで対応付けます。文字列は完全一致で比べ、描画された大きさ、位置、色、行数は別に検査します。折り返す文字は、改行の位置がプラットフォームで違うため、幅では比べません。描画の様子を測れなかった文字は notes に挙げますが、文字列の検査は行います。標準部品は位置で検査します。
 
-## Install
+## インストール
 
 ```sh
 uv tool install git+https://github.com/sakusaku3939/twinshot
 ```
 
-Python 3.11+.
+Python 3.11 以上が必要です。
 
-## Usage
+## 使い方
 
-### 1. Give the app one place to swap the font, and to turn shadows off
+### 1. フォントの差し替え口と、影を切る口をアプリに用意する
 
-Production code keeps its fonts; tests pass the shared font through a single
-entry point. Use whole font sizes: fractional sizes are laid out slightly
-wider on one platform.
+製品のコードは製品のフォントのまま使い、テストからは1か所の入口を通して共通のフォントを渡します。文字サイズは整数にしてください。端数のあるサイズは、一方のプラットフォームでわずかに広く組まれます。
 
-Shadows are out of scope (Robolectric does not draw them, and each platform
-draws its own kind), so give the app a way to render without them in tests,
-the same way as the font.
+影は対象外です（Robolectric は影を描かず、プラットフォームごとに描き方も違います）。フォントと同じように、テストでは影なしで描けるようにしておいてください。
 
-- **Compose**: provide `LocalTextStyle` with the font family in the app's
-  theme composable, and use that theme in tests.
-- **SwiftUI**: route text styling through one modifier that reads the font
-  from the environment (see [`AppFont.swift`](examples/ios/ProfileApp/AppFont.swift)).
+- **Compose**：アプリのテーマの composable で `LocalTextStyle` にフォントファミリーを渡し、テストでもそのテーマを使います。
+- **SwiftUI**：文字のスタイルを、環境値からフォントを読む1つの modifier に集めます（[`AppFont.swift`](examples/ios/ProfileApp/AppFont.swift) を参照）。
 
-### 2. Render screens in tests
+### 2. テストで画面を描画する
 
-Android, with Robolectric (`android/capture`):
+Android は Robolectric で描きます（`android/capture`）。
 
 ```kotlin
 @RunWith(AndroidJUnit4::class)
@@ -133,8 +85,7 @@ class CaptureTest {
 }
 ```
 
-iOS, in a unit test hosted by the app, with the `TwinshotCapture` Swift
-package. Register the test font and build the screen:
+iOS は、アプリをホストにした単体テストで、`TwinshotCapture` Swift パッケージを使って描きます。テスト用フォントを登録してから画面を組み立てます。
 
 ```swift
 func testProfile() throws {
@@ -147,71 +98,49 @@ func testProfile() throws {
 }
 ```
 
-Launch the iOS test process with `SWIFTUI_VIEW_DEBUG=287`. When using xcodebuild, set
-`TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287` in its environment (see Development).
+iOS のテストプロセスは `SWIFTUI_VIEW_DEBUG=287` を付けて起動してください。xcodebuild を使う場合は、環境変数に `TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287` を設定します（[開発](#開発)を参照）。
 
-Missing view-debug data or an unsupported serialized text format fails the
-capture explicitly. This dependency is for simulator tests, never app targets.
+view-debug のデータがない場合や、文字のデータ形式が想定と違う場合は、取得を明示的に失敗させます。この依存はシミュレータ上のテストのためのもので、アプリ本体には入れません。
 
-Each call writes one capture directory. Name screens the same on both sides.
-The CLI pairs output directories by name. Preview source names can differ;
-write the corresponding captures to directories with the same name.
+1回の呼び出しで、1つの取得ディレクトリを書き出します。画面の名前は両側でそろえてください。CLI は出力ディレクトリを名前で対応付けます。プレビューの名前が違っていても、対応する取得結果を同じ名前のディレクトリに書き出せば比べられます。
 
-Pass the app's source directory as `sources` to record which composable of
-the app's code draws each place (from the source information the Compose
-compiler keeps in debug builds, as Layout Inspector does). Findings are then
-named like `in Icon (Snacks.kt:121) in Row > IconButton`. This works with
-recent Compose (checked with BOM 2026.09); with Compose 1.7 nothing is
-recorded and findings use coordinates. SwiftUI records app view names and
-ancestry, without source file or line information. Reports prefer the target
-platform's component names.
+アプリのソースディレクトリを `sources` に渡すと、画面の各場所をアプリのどの composable が描いたかを記録します（Layout Inspector と同じく、Compose コンパイラがデバッグビルドに残すソース情報を使います）。指摘には `in Icon (Snacks.kt:121) in Row > IconButton` のように名前が付きます。新しい Compose（BOM 2026.09 で確認）で動きます。Compose 1.7 では何も記録されず、指摘は座標で示します。SwiftUI では、アプリのビュー名と親子関係を記録しますが、ソースのファイル名と行番号は記録しません。報告では、検査対象側の部品名を優先します。
 
-### 3. Compare
+### 3. 比べる
 
 ```sh
 twinshot compare captures/android captures/ios --approvals twinshot-approvals
 ```
 
-The first argument is the reference. Exit code 0 means every finding is
-approved, 1 means open findings or missing screens, 2 means an input error.
-`twinshot-out/` holds `report.json` and one PNG per screen (base, target,
-differing pixels; text tinted blue, controls orange). Each screen in
-`report.json` lists its `findings` and `notes`: text whose drawn style could
-not be measured. Notes do not fail the screen.
+1つ目の引数が基準です。終了コードは、すべての指摘が承認済みなら 0、未承認の指摘があるか画面が欠けていれば 1、入力の誤りなら 2 です。`twinshot-out/` には、`report.json` と画面ごとの PNG（基準、検査対象、異なる画素。文字は青、標準部品はオレンジで示します）を出力します。`report.json` の各画面には `findings`（指摘）と `notes` が入ります。`notes` は描画の様子を測れなかった文字の一覧で、不合格の理由にはなりません。
 
-### 4. Approve intended differences
+### 4. 意図した差を承認する
 
 ```sh
 twinshot approve captures/android captures/ios \
     --approvals twinshot-approvals --reason "iOS uses its own back chevron"
 ```
 
-This records the open findings, with crops of both renderings, in
-`twinshot-approvals/`. Commit it; the pull request is where a person reviews
-what was accepted. An approval applies only while both crops still render
-the same, so it never hides a later change in the same area. Approvals that
-no longer match anything are listed as notes.
+未承認の指摘を、両側の描画の切り出し画像と一緒に `twinshot-approvals/` に記録します。これをコミットし、何を承認したかをプルリクエストで人が確認します。承認は、両側の切り出し画像が同じように描画されている間だけ有効なので、同じ場所に後から入った変更を隠すことはありません。どの指摘にも当てはまらなくなった承認は notes に挙げます。
 
-Do not let a coding agent run `approve`: it can make any difference pass.
-Require human review for the approvals directory (for example with
-CODEOWNERS).
+`approve` をコーディングエージェントに実行させないでください。どんな差でも合格にできてしまいます。承認のディレクトリには、人によるレビューを必須にしてください（CODEOWNERS などで）。
 
-## Findings
+## 指摘の種類
 
-| Check | Meaning |
+| 検査 | 意味 |
 |---|---|
-| `pixels` | Connected differing pixels reach `min_cluster_area`, or cover 5% of a small shape (`shape_share`). Reports both colors and, if shifting explains it, `moved` |
-| `spacing` | The target has more or less vertical space at a place, by more than 1dp (`shift`); or its content drifts by more than 1dp in smaller steps (`gradual`) |
-| `text_missing` / `text_extra` | A line of text is drawn on one side only |
-| `text_size` / `text_position` | Drawn text differs in size or position |
-| `text_color` / `text_lines` | Ink color or line count differs |
-| `text_content` | Strings differ in the corresponding text region (`expected`, `actual`), including small Unicode differences |
-| `control_missing` / `control_extra` / `control_position` | A platform control is on one side only or offset |
-| `canvas` | The renderings have different sizes |
+| `pixels` | つながった異なる画素が `min_cluster_area` に達した、または小さな図形の5%以上を覆った（`shape_share`）。両側の色と、ずらして説明できる場合はずれ量（`moved`）を示す |
+| `spacing` | 検査対象のある箇所で、縦の余白が1dpを超えて多い・少ない（`shift`）。または小さなずれが積み重なって1dpを超えた（`gradual`） |
+| `text_missing` / `text_extra` | 文字の行が片側にしか描かれていない |
+| `text_size` / `text_position` | 描画された文字の大きさ・位置が違う |
+| `text_color` / `text_lines` | 文字の色・行数が違う |
+| `text_content` | 対応する文字の範囲で文字列が違う（`expected`、`actual`）。Unicode の細かな違いも含む |
+| `control_missing` / `control_extra` / `control_position` | 標準部品が片側にしかない、または位置がずれている |
+| `canvas` | 描画結果の大きさが違う |
 
-## Configuration
+## 設定
 
-Optional `twinshot.toml`, passed with `--config`:
+`--config` で `twinshot.toml` を渡せます（省略可）。
 
 ```toml
 [tolerance]
@@ -222,67 +151,32 @@ color_delta_e = 3.0     # CIELAB ΔE
 min_cluster_area = 6.0  # dp²
 ```
 
-## Limitations
+## 制限事項
 
-- Validated on one rendered screen pair (see [`examples/`](examples/)), on
-  the home feed of Jetsnack (android/compose-samples) and a SwiftUI port of
-  it, in light and dark themes and with Japanese strings, on Japanese test
-  screens rendered on both platforms (long lists, wrapping paragraphs,
-  fractional sizes, custom line heights, two columns), and on 15 synthetic
-  screen patterns ([`tests/test_patterns.py`](tests/test_patterns.py)).
-- Two columns side by side that drift apart independently (e.g. fractional
-  font sizes in one column) cannot be aligned and are reported.
-- Fractional font sizes: line heights do not come out in whole pixels, so
-  long screens drift (reported as gradual spacing), and lines come out about
-  0.15dp per character wider on one platform. Use whole sizes in tests.
-- The test font's line metrics assume 3x rendering.
-- iOS text capture depends on SwiftUI's internal view-debug API and serialized
-  tree layout. Validated with iOS 26.5; other versions need verification. The
-  regression suite covers List, Form, lazy stacks, grids, nested scrolling,
-  navigation content, mixed styling and Unicode strings. UIKit navigation
-  titles are not present in this tree and remain pixel-compared.
-- Text regions that overlap are treated as one region; independently layered
-  text can be ambiguous. Strings are checked even when their color contrast
-  is too low to measure drawn size or color.
-- Truncated text (an ellipsis at the end) is cut at a different character on
-  each platform and is reported; approve it.
-- Text that does not go through the app's font entry point (system fonts set
-  directly, emoji, scripts the test font lacks) has its string and frame
-  recorded when SwiftUI exposes it, but can still
-  cause font-driven layout or rendering differences. Text embedded in images
-  is compared only as pixels. The bundled test font covers Latin,
-  Greek and Cyrillic; `fonts/make_test_fonts.py --japanese` makes a Japanese
-  one.
-- iOS controls are found by the UIKit class SwiftUI draws them with, which
-  Apple does not guarantee. Switches, progress views, sliders, steppers,
-  segmented, wheel and date pickers and text fields are checked by
-  [`NativeControlsTests`](ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift),
-  which fails when an iOS release changes this. Menu pickers
-  (`.pickerStyle(.menu)`) and gauges are not found. A control that is not
-  found is compared as pixels and shows up as a difference.
-- iOS renders taller or wider than 8192 pixels come out blank, so the capture
-  refuses them; split long screens.
-- Composables drawn through a shared-element overlay
-  (`renderInSharedTransitionScopeOverlay`) are missing from the recorded
-  components; findings there use coordinates when no containing component is recorded.
-- Shadows and blur are not compared; render without them (see Usage).
+- 検証したのは次の画面です：1組のサンプル画面（[`examples/`](examples/)）、Jetsnack（android/compose-samples）のホーム画面とその SwiftUI 移植版（ライト、ダーク、日本語の文言）、両プラットフォームで描いた日本語のテスト画面（長いリスト、折り返す段落、端数のある文字サイズ、行の高さの指定、2段組み）、15種類の合成画面（[`tests/test_patterns.py`](tests/test_patterns.py)）。
+- 横に並んだ2段が別々にずれていく場合（片方の段だけ端数のある文字サイズを使うなど）はそろえられず、差として報告します。
+- 端数のある文字サイズでは、行の高さが整数の画素にならないため、長い画面ではずれが積み重なり（なだらかな `spacing` として報告）、一方のプラットフォームで1文字あたり約0.15dp広く組まれます。テストでは整数のサイズを使ってください。
+- テスト用フォントの行の設定は、3倍の解像度を前提にしています。
+- iOS の文字の取得は、SwiftUI の内部 API（view-debug）と、そのツリーの内部の形式に依存します。検証したのは iOS 26.5 で、ほかのバージョンでは確認が必要です。回帰テストでは List、Form、遅延スタック、グリッド、入れ子のスクロール、ナビゲーションの中身、複数の書式が混ざった文字、Unicode の文字列を確かめています。UIKit が描くナビゲーションタイトルはこのツリーに現れないので、画素で比べます。
+- 重なり合う文字の範囲は1つの範囲として扱います。独立に重ねた文字は、対応があいまいになることがあります。色の差が小さく、描画された大きさや色を測れない文字でも、文字列は検査します。
+- 末尾が省略記号で切れる文字は、切れる位置がプラットフォームごとに違うため、差として報告されます。承認してください。
+- アプリのフォントの入口を通らない文字（システムフォントの直接指定、絵文字、テスト用フォントにない文字）も、SwiftUI が公開していれば文字列と枠は記録しますが、フォントの違いによるレイアウトや描画の差が出ることがあります。画像の中の文字は画素としてだけ比べます。同梱のテスト用フォントはラテン、ギリシャ、キリル文字に対応しています。日本語用は `fonts/make_test_fonts.py --japanese` で作れます。
+- iOS の標準部品は、SwiftUI が描画に使う UIKit のクラスで探しますが、この対応は Apple が保証していません。スイッチ、進捗表示、スライダー、ステッパー、セグメント、ホイール、日付選択、入力欄は [`NativeControlsTests`](ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift) で確認しており、iOS の更新で対応が変わるとこのテストが失敗します。メニュー形式の選択（`.pickerStyle(.menu)`）と Gauge は見つかりません。見つからない部品は画素で比べるので、差として報告されます。
+- iOS では高さか幅が 8192 画素を超える描画が真っ白になるため、取得の時点で拒否します。長い画面は分割してください。
+- 共有要素のオーバーレイ（`renderInSharedTransitionScopeOverlay`）で描かれる composable は、部品の記録から漏れます。それを含む部品が記録されていない場所の指摘は、座標で示します。
+- 影とぼかしは比べません。影なしで描画してください（[使い方](#使い方)を参照）。
 
-## Development
+## 開発
 
 ```sh
 uv sync
 uv run pytest
 TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 xcodebuild test -scheme TwinshotCapture -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
-./examples/run-demo.sh   # needs Xcode with a booted simulator and a JDK
+./examples/run-demo.sh   # Xcode と起動済みのシミュレータ、JDK が必要
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and the
-[capture format](docs/capture-format.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) と[取得形式](docs/capture-format.md)も参照してください。
 
-## License
+## ライセンス
 
-[Apache-2.0](LICENSE). The test fonts in [`fonts/`](fonts/) (Noto Sans
-Twinshot) are renamed modified versions of Noto Sans
-([`fonts/source/`](fonts/source/)) under the
-[SIL Open Font License](fonts/OFL.txt), made with
-[`fonts/make_test_fonts.py`](fonts/make_test_fonts.py).
+[Apache-2.0](LICENSE)。[`fonts/`](fonts/) のテスト用フォント（Noto Sans Twinshot）は、Noto Sans（[`fonts/source/`](fonts/source/)）を [`fonts/make_test_fonts.py`](fonts/make_test_fonts.py) で改変して名前を変えたもので、[SIL Open Font License](fonts/OFL.txt) に従います。

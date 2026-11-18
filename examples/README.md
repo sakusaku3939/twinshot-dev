@@ -1,69 +1,60 @@
-# Example: one profile screen, two platforms
+# 例：1つのプロフィール画面を2つのプラットフォームで
 
-`android/` (Jetpack Compose) and `ios/` (SwiftUI) implement the same screen
-from the spec below. Neither sets element ids. Each app routes its text
-styling through one entry point (`AppTheme` / `appFont`) so that tests can
-render with the shared test font. Both screens take a flag that introduces
-three deliberate differences:
+`android/`（Jetpack Compose）と `ios/`（SwiftUI）は、下の仕様から同じ画面を実装したものです。どちらも要素の ID は付けていません。テストで共通のテスト用フォントを使って描けるよう、どちらのアプリも文字のスタイルを1つの入口（`AppTheme` / `appFont`）に集めています。どちらの画面も、3か所に意図的な差を入れるフラグを受け取ります。
 
-| Difference | Where |
+| 差 | 場所 |
 |---|---|
-| Follow button color `#5B6CFF` → `#6C63FF` (ΔE 8) | the button |
-| Stats spacing 12 → 8 | the three stat tiles |
-| Third chip color `#06D6A0` → `#2EC4B6` | the third chip |
+| Follow ボタンの色 `#5B6CFF` → `#6C63FF`（ΔE 8） | ボタン |
+| 統計欄の間隔 12 → 8 | 3つの統計の枠 |
+| 3つ目のチップの色 `#06D6A0` → `#2EC4B6` | 3つ目のチップ |
 
-Render and compare everything with:
+すべてを描画して比べるには、次を実行します。
 
 ```sh
 ./run-demo.sh
 ```
 
-Android renders on the JVM (`./gradlew :app:testDebugUnitTest`), iOS in a
-unit test on a booted simulator. No emulator is needed.
-## Spec
+Android は JVM 上で（`./gradlew :app:testDebugUnitTest`）、iOS は起動済みのシミュレータ上の単体テストで描画します。エミュレータは不要です。
 
-All values are dp/pt.
+## 仕様
 
-- Background `#F4F5FA`, content padded 16, vertical spacing 12.
-- Title "Profile", 28 bold, `#1B1F3B`.
-- Profile card: white, radius 16, padding 16, spacing 16.
-  - Avatar: 64 circle, `#5B6CFF`.
-  - Name "Ada Lovelace", 20 semibold. Bio: 14 regular, `#5E6278`, wraps.
-  - Follow button: full width, 44 high, radius 12, `#5B6CFF`, title "Follow" 16 semibold white.
-- Stats: three tiles, equal width, spacing 12, 76 high, radius 16, white.
-  Each holds a value (20 bold) above a label (13 regular), spacing 2.
-- Palette: four 56×56 chips, radius 14, spacing 12:
-  `#FF6B6B`, `#FFD166`, `#06D6A0`, `#118AB2`.
-- Notifications row: full width, 60 high, radius 16, white, horizontal
-  padding 16. Label "Notifications" (16 regular) on the left and a platform
-  switch on the right.
+値はすべて dp/pt です。
 
-## Results
+- 背景 `#F4F5FA`、内容の余白 16、縦の間隔 12。
+- タイトル「Profile」、28 bold、`#1B1F3B`。
+- プロフィールカード：白、角丸 16、余白 16、間隔 16。
+  - アバター：直径 64 の円、`#5B6CFF`。
+  - 名前「Ada Lovelace」、20 semibold。紹介文：14 regular、`#5E6278`、折り返す。
+  - Follow ボタン：全幅、高さ 44、角丸 12、`#5B6CFF`、文字「Follow」16 semibold 白。
+- 統計欄：等幅の3つの枠、間隔 12、高さ 76、角丸 16、白。
+  各枠に、値（20 bold）とその下のラベル（13 regular）を間隔 2 で置く。
+- パレット：56×56 のチップ4つ、角丸 14、間隔 12：
+  `#FF6B6B`、`#FFD166`、`#06D6A0`、`#118AB2`。
+- 通知の行：全幅、高さ 60、角丸 16、白、左右の余白 16。左にラベル「Notifications」（16 regular）、右に標準のスイッチ。
 
-Rendered at 402×874 at 3x with Noto Sans Twinshot on both sides
-(Robolectric 4.14, iOS 26.5 simulator):
+## 結果
 
-| Base → target | Result |
+両側とも Noto Sans Twinshot を使い、402×874、3倍で描画しました（Robolectric 4.14、iOS 26.5 シミュレータ）。
+
+| 基準 → 検査対象 | 結果 |
 |---|---|
-| Android → iOS | PASS, 0 findings, 91% of the screen pixel-compared |
-| iOS → Android | PASS, 0 findings, 91% of the screen pixel-compared |
-| Android → iOS (mutated) | FAIL: the three differences (button color; the stat tiles' edges, each with how far it moved; chip color) |
-| iOS → Android (mutated) | FAIL: the same three differences |
+| Android → iOS | 合格、指摘0件、画面の91%を画素で比較 |
+| iOS → Android | 合格、指摘0件、画面の91%を画素で比較 |
+| Android → iOS（差あり） | 不合格：3か所の差（ボタンの色、統計の枠の縁とそれぞれのずれ量、チップの色） |
+| iOS → Android（差あり） | 不合格：同じ3か所の差 |
 
-## Japanese test screens
+## 日本語のテスト画面
 
-Also rendered on both platforms with Noto Sans Twinshot JP (not part of this
-example's code): the same design on both sides, so 0 findings is right.
+Noto Sans Twinshot JP を使い、両プラットフォームで描画しました（この例のコードには含まれません）。両側とも同じデザインなので、指摘0件が正しい結果です。
 
-| Screen | Findings (both directions) |
+| 画面 | 指摘（両方向） |
 |---|---|
-| Long screen: wrapping paragraphs, 20-row list | 0 |
-| List with a custom line height | 0 |
-| 12 paragraphs of different lengths | 0 |
-| Two columns of different heights | 0 |
-| Text followed by a shape on the same line | 0 |
-| List with fractional font sizes (13.5 / 15.5) | 13: the content drifts 12dp down in small steps; titles drawn about 2.7dp wider |
-| Two columns with fractional font sizes | 20: the left column drifts on its own |
+| 長い画面：折り返す段落と20行のリスト | 0 |
+| 行の高さを指定したリスト | 0 |
+| 長さの違う12の段落 | 0 |
+| 高さの違う2段組み | 0 |
+| 文字と、同じ行に続く図形 | 0 |
+| 端数のある文字サイズ（13.5 / 15.5）のリスト | 13：内容が小さな段階を重ねて12dp下にずれる。タイトルが約2.7dp広く描かれる |
+| 端数のある文字サイズの2段組み | 20：左の段だけがずれる |
 
-With the unadjusted font, the long screen drifted by up to 7.3dp, a pixel
-per paragraph.
+調整前のフォントでは、長い画面が段落ごとに1画素ずつ、最大7.3dpずれていました。

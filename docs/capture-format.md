@@ -1,10 +1,6 @@
-# Capture format (`twinshot/capture@4`)
+# 取得形式（`twinshot/capture@4`）
 
-A capture is a directory with `capture.json` and the screenshot it names,
-for one rendered screen. Anything that writes this format can feed
-`twinshot compare`; `android/capture` (Compose) and the `TwinshotCapture`
-Swift package (SwiftUI) are two such writers. A directory of captures holds
-one subdirectory per screen, named the same on both platforms.
+1つの取得結果は、`capture.json` と、そこに書かれたスクリーンショットを入れたディレクトリで、1画面の描画を表します。この形式を書き出せるものなら何でも `twinshot compare` の入力にできます。`android/capture`（Compose）と `TwinshotCapture` Swift パッケージ（SwiftUI）は、その書き出し側の2つの実装です。複数の画面をまとめるディレクトリには、画面ごとに1つのサブディレクトリを置き、両プラットフォームで同じ名前にします。
 
 ```json
 {
@@ -20,24 +16,21 @@ one subdirectory per screen, named the same on both platforms.
 }
 ```
 
-| Field | Meaning |
+| 項目 | 意味 |
 |---|---|
-| `scale` | Screenshot pixels per logical unit (dp / pt). |
-| `size` | Rendering size in logical units. |
-| `elements` | Text frames and platform controls. Order does not matter. |
-| `components` | Optional. App composables or SwiftUI views: `name`, `source` (`File.kt:line`, empty for iOS), `frame`, and `path` (the app composables it is inside). Used only to name findings. |
+| `scale` | 論理単位（dp / pt）あたりのスクリーンショットの画素数。 |
+| `size` | 論理単位での描画の大きさ。 |
+| `elements` | 文字の枠と標準部品。順序は問いません。 |
+| `components` | 省略可。アプリの composable または SwiftUI のビュー：`name`、`source`（`File.kt:line`。iOS では空）、`frame`、`path`（その部品を含むアプリの composable）。指摘に名前を付けるためだけに使います。 |
 
-Element fields:
+要素の項目：
 
-| Field | Meaning |
+| 項目 | 意味 |
 |---|---|
-| `kind` | `text`, or a platform control: `switch`, `checkbox`, `radio`, `slider`, `progress`, `picker`, `textfield`. |
-| `frame` | `[x, y, width, height]` in logical units. |
-| `text` | Required string for `kind: text`. Compared exactly after regions are paired by position. |
+| `kind` | `text`、または標準部品の `switch`、`checkbox`、`radio`、`slider`、`progress`、`picker`、`textfield`。 |
+| `frame` | 論理単位での `[x, y, 幅, 高さ]`。 |
+| `text` | `kind: text` では必須の文字列。範囲を位置で対応付けたあと、完全一致で比べます。 |
 
-Version 4 requires text frames and strings on both platforms. Older captures
-must be rendered again; there is no conversion or compatibility mode.
+バージョン4では、両プラットフォームとも文字の枠と文字列が必須です。古い取得結果は描画し直す必要があります。変換や互換のモードはありません。
 
-Everything else on screen
-(cards, images, dividers, backgrounds) is compared as pixels and needs no
-entry.
+それ以外の画面上のもの（カード、画像、区切り線、背景）は画素として比べるので、項目は不要です。
