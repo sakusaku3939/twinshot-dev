@@ -58,6 +58,11 @@ STRONG_RATIO = 3.0
 area's median are reported on their own (a shape over a faint gradient)."""
 STRONG_SHARE = 0.5
 """...unless they make up more than this share of the area."""
+SHAPE_COLOR_REACH = 20.0
+"""ΔE from a shape's color within which a pixel can belong to it when its
+size is measured: a translucent shape over a gradient varies by about 10;
+a gradient or photo next to it, closer to its color than the area's
+surroundings, does not join it."""
 SPACING_LIMIT = 1.0
 """Vertical shifts (dp) absorbed by row alignment up to this size are platform
 rounding; larger ones are reported as a spacing difference."""
@@ -523,26 +528,33 @@ def _drawn_size(base: Side, target: Side, original: Side, pixels: np.ndarray, to
     ys, xs = np.nonzero(logical)
     y0, x0, y1, x1 = int(ys.min()), int(xs.min()), int(ys.max()) + 1, int(xs.max()) + 1
     height, width = base.shape
-    for margin in (SHAPE_MARGIN, 2 * SHAPE_MARGIN, 4 * SHAPE_MARGIN):
+    # The surroundings are taken right around the area: farther out they are
+    # other content (a photo, the screen background) and the shape would
+    # grow into it.
+    near_y0, near_y1 = max(y0 - SHAPE_MARGIN, 0), min(y1 + SHAPE_MARGIN, height)
+    near_x0, near_x1 = max(x0 - SHAPE_MARGIN, 0), min(x1 + SHAPE_MARGIN, width)
+    ring = np.ones((near_y1 - near_y0, near_x1 - near_x0), dtype=bool)
+    ring[y0 - near_y0 : y1 - near_y0, x0 - near_x0 : x1 - near_x0] = False
+    if not ring.any():
+        return None
+    surroundings = np.median(base.logical[near_y0:near_y1, near_x0:near_x1][ring], axis=0)
+    color_a, color_b = np.median(base.lab[pixels], axis=0), np.median(target.lab[pixels], axis=0)
+    if delta_e(color_a, color_b) <= SHAPE_DELTA_E:
+        # The same thing drawn in a slightly different color, not a shape on
+        # one side and its surroundings on the other.
+        return None
+    shape_color = color_a if delta_e(color_a, surroundings) >= delta_e(color_b, surroundings) else color_b
+    if delta_e(shape_color, surroundings) <= SHAPE_DELTA_E:
+        return None
+    # Widen until the whole shape is inside; the last step is the whole screen.
+    for margin in (SHAPE_MARGIN, 2 * SHAPE_MARGIN, 4 * SHAPE_MARGIN, max(height, width)):
         wy0, wy1 = max(y0 - margin, 0), min(y1 + margin, height)
         wx0, wx1 = max(x0 - margin, 0), min(x1 + margin, width)
         window_a, window_b = base.logical[wy0:wy1, wx0:wx1], original.logical[wy0:wy1, wx0:wx1]
-        ring = np.ones(window_a.shape[:2], dtype=bool)
-        ring[y0 - wy0 : y1 - wy0, x0 - wx0 : x1 - wx0] = False
-        if not ring.any():
-            return None
-        surroundings = np.median(window_a[ring], axis=0)
-        color_a, color_b = np.median(base.lab[pixels], axis=0), np.median(target.lab[pixels], axis=0)
-        if delta_e(color_a, color_b) <= SHAPE_DELTA_E:
-            # The same thing drawn in a slightly different color, not a
-            # shape on one side and its surroundings on the other.
-            return None
-        shape_color = color_a if delta_e(color_a, surroundings) >= delta_e(color_b, surroundings) else color_b
-        if delta_e(shape_color, surroundings) <= SHAPE_DELTA_E:
-            return None
         bounds = []
         for window in (window_a, window_b):
-            drawn = delta_e(window, shape_color) < delta_e(window, surroundings)
+            to_shape = delta_e(window, shape_color)
+            drawn = (to_shape < delta_e(window, surroundings)) & (to_shape <= SHAPE_COLOR_REACH)
             shapes, _ = ndi.label(drawn, structure=EIGHT)
             touching = set(np.unique(shapes[y0 - wy0 : y1 - wy0, x0 - wx0 : x1 - wx0]).tolist()) - {0}
             if not touching:

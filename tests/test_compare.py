@@ -379,3 +379,14 @@ def test_text_cut_off_at_the_screen_edge_is_compared_where_it_is_drawn(tmp_path)
     b.elements.append(Element("text", Rect(16, 310, 60, 25), "Edge"))
     for result in (compare(a, b, Tolerance()), compare(b, a, Tolerance())):
         assert "text_content" not in checks(result), [f.message for f in result.findings]
+
+
+def test_wide_shape_drawn_narrower_is_named(tmp_path):
+    # A 120dp button reaches well past the area that differs (its right end):
+    # the shape is still measured whole.
+    def button(width):
+        return lambda d: d.rounded_rectangle(px([16, 230, 16 + width, 270]), radius=8 * 3, fill="#1A73E8")
+
+    a, b = pair(tmp_path, Screen(extra=[button(120)]), Screen(extra=[button(100)]))
+    shapes = [f.details["shape"] for f in compare(a, b, Tolerance()).open_findings if "shape" in f.details]
+    assert shapes == [{"base": [16, 230, 120, 40], "target": [16, 230, 100, 40]}], shapes
