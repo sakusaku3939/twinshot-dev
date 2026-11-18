@@ -66,7 +66,9 @@ overlays are all handled the same way.
    blends of their neighbors and fall inside that range; a recolored fill, a
    1dp line or a moved shape does not.
 5. **Fail on areas.** The screen fails when connected differing pixels reach
-   `min_cluster_area`. Pass/fail ends here: nothing after this step can turn
+   `min_cluster_area`, or when smaller differing areas on one shape (what is
+   drawn there, e.g. a 24dp icon) together cover 5% of it: an icon drawn a
+   size larger only differs in slivers along its strokes. Pass/fail ends here: nothing after this step can turn
    a failing screen into a passing one.
 6. **Align rows (failing screens only).** To explain the failure, the
    target's rows are aligned to the base: a row of plain space that repeats
@@ -142,6 +144,13 @@ func testProfile() throws {
 
 Each call writes one capture directory. Name screens the same on both sides.
 
+Pass the app's source directory as `sources` to record which composable of
+the app's code draws each place (from the source information the Compose
+compiler keeps in debug builds, as Layout Inspector does). Findings are then
+named like `in Icon (Snacks.kt:121) in Row > IconButton`. This works with
+recent Compose (checked with BOM 2026.09); with Compose 1.7 nothing is
+recorded and findings are named after nearby text.
+
 ### 3. Compare
 
 ```sh
@@ -174,7 +183,7 @@ CODEOWNERS).
 
 | Check | Meaning |
 |---|---|
-| `pixels` | Connected differing pixels reach `min_cluster_area`. Reports both colors and, if shifting explains it, `moved` |
+| `pixels` | Connected differing pixels reach `min_cluster_area`, or cover 5% of a small shape (`shape_share`). Reports both colors and, if shifting explains it, `moved` |
 | `spacing` | The target has more or less vertical space at a place, by more than 1dp (`shift`); or its content drifts by more than 1dp in smaller steps (`gradual`) |
 | `text_missing` / `text_extra` | A line of text is drawn on one side only |
 | `text_size` / `text_position` | Drawn text differs in size or position |
@@ -188,7 +197,8 @@ Optional `twinshot.toml`, passed with `--config`:
 
 ```toml
 [tolerance]
-position = 2.0          # dp/pt, text and controls
+position = 2.0          # dp/pt, platform controls
+text_position = 1.0     # dp/pt, drawn text
 size = 2.0              # dp/pt, drawn text
 color_delta_e = 3.0     # CIELAB ΔE
 min_cluster_area = 6.0  # dp²
@@ -197,9 +207,11 @@ min_cluster_area = 6.0  # dp²
 ## Limitations
 
 - Validated on one rendered screen pair (see [`examples/`](examples/)), on
-  Japanese test screens rendered on both platforms (long lists, wrapping
-  paragraphs, fractional sizes, custom line heights, two columns), and on 15
-  synthetic screen patterns ([`tests/test_patterns.py`](tests/test_patterns.py)).
+  the home feed of Jetsnack (android/compose-samples) and a SwiftUI port of
+  it, in light and dark themes and with Japanese strings, on Japanese test
+  screens rendered on both platforms (long lists, wrapping paragraphs,
+  fractional sizes, custom line heights, two columns), and on 15 synthetic
+  screen patterns ([`tests/test_patterns.py`](tests/test_patterns.py)).
 - Two columns side by side that drift apart independently (e.g. fractional
   font sizes in one column) cannot be aligned and are reported.
 - Fractional font sizes: line heights do not come out in whole pixels, so
@@ -214,10 +226,17 @@ min_cluster_area = 6.0  # dp²
   Greek and Cyrillic; `fonts/make_test_fonts.py --japanese` makes a Japanese
   one.
 - iOS controls are found by the UIKit class SwiftUI draws them with, which
-  Apple does not guarantee. Only switches have been checked. A control that
-  is not found is compared as pixels and shows up as a difference.
+  Apple does not guarantee. Switches, progress views, sliders, steppers,
+  segmented, wheel and date pickers and text fields are checked by
+  [`NativeControlsTests`](ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift),
+  which fails when an iOS release changes this. Menu pickers
+  (`.pickerStyle(.menu)`) and gauges are not found. A control that is not
+  found is compared as pixels and shows up as a difference.
 - iOS renders taller or wider than 8192 pixels come out blank, so the capture
   refuses them; split long screens.
+- Composables drawn through a shared-element overlay
+  (`renderInSharedTransitionScopeOverlay`) are missing from the recorded
+  components; findings there are named after nearby text.
 - Shadows and blur are not compared; render without them (see Usage).
 
 ## Development
@@ -225,6 +244,7 @@ min_cluster_area = 6.0  # dp²
 ```sh
 uv sync
 uv run pytest
+xcodebuild test -scheme TwinshotCapture -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ./examples/run-demo.sh   # needs Xcode with a booted simulator and a JDK
 ```
 

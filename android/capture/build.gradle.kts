@@ -26,5 +26,6 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-test-junit4")
+    implementation("androidx.compose.ui:ui-tooling-data")
     implementation("androidx.activity:activity:1.9.3")
 }

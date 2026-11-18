@@ -5,6 +5,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.currentComposer
+import androidx.compose.runtime.tooling.CompositionData
+import androidx.compose.runtime.tooling.LocalInspectionTables
+import androidx.compose.ui.tooling.data.Group
+import androidx.compose.ui.tooling.data.UiToolingDataApi
+import androidx.compose.ui.tooling.data.asTree
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -23,12 +30,27 @@ import java.io.File
  * Only what Compose exposes without app changes is recorded: text and
  * platform controls (switch, checkbox, radio, slider, progress, text field).
  * Everything else is compared from pixels.
+ *
+ * With `sources` (the app's source directory), the composables the app's
+ * code calls are recorded too, with their source line and bounds, from the
+ * source information the Compose compiler keeps in debug builds (the data
+ * Layout Inspector uses). Findings are named after them.
  */
+@OptIn(UiToolingDataApi::class)
 object Twinshot {
     const val SCHEMA = "twinshot/capture@3"
 
-    fun capture(rule: AndroidComposeTestRule<*, out ComponentActivity>, directory: File, content: @Composable () -> Unit) {
-        rule.setContent(content)
+    fun capture(
+        rule: AndroidComposeTestRule<*, out ComponentActivity>,
+        directory: File,
+        sources: File? = null,
+        content: @Composable () -> Unit,
+    ) {
+        val tables = mutableSetOf<CompositionData>()
+        rule.setContent {
+            currentComposer.collectParameterInformation()
+            CompositionLocalProvider(LocalInspectionTables provides tables, content = content)
+        }
         rule.waitForIdle()
         directory.mkdirs()
         // Drawn directly rather than with captureToImage, which waits for a
@@ -37,7 +59,14 @@ object Twinshot {
         rule.runOnUiThread {
             val view = rule.activity.findViewById<View>(android.R.id.content)
             bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(bitmap))
+            val canvas = Canvas(bitmap)
+            // The content view does not draw the window background; without
+            // it, anything the screen leaves unpainted would be transparent.
+            rule.activity.window.decorView.background?.let {
+                it.setBounds(0, 0, view.width, view.height)
+                it.draw(canvas)
+            }
+            view.draw(canvas)
         }
         File(directory, "screenshot.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
@@ -45,6 +74,11 @@ object Twinshot {
         val density = rule.density.density
         val elements = JSONArray()
         collect(root, density, elements)
+        val appFiles = sources?.walkTopDown()?.filter { it.extension == "kt" }?.map { it.name }?.toSet().orEmpty()
+        val components = JSONArray()
+        if (appFiles.isNotEmpty()) {
+            tables.forEach { collectComponents(it.asTree(), appFiles, density, emptyList(), components) }
+        }
         val json = JSONObject()
             .put("schema", SCHEMA)
             .put("platform", "android")
@@ -52,7 +86,27 @@ object Twinshot {
             .put("size", JSONArray().put(bitmap.width / density.toDouble()).put(bitmap.height / density.toDouble()))
             .put("screenshot", "screenshot.png")
             .put("elements", elements)
+            .put("components", components)
         File(directory, "capture.json").writeText(json.toString(2))
+    }
+
+    /** Composables called from the app's own files, with the app composables they are inside. */
+    private fun collectComponents(group: Group, appFiles: Set<String>, density: Float, path: List<String>, out: JSONArray) {
+        val location = group.location
+        val name = group.name
+        var inner = path
+        if (name != null && location?.sourceFile in appFiles && group.box.width > 0 && group.box.height > 0) {
+            val box = group.box
+            out.put(
+                JSONObject()
+                    .put("name", name)
+                    .put("source", "${location!!.sourceFile}:${location.lineNumber}")
+                    .put("frame", JSONArray().put(box.left / density).put(box.top / density).put(box.width / density).put(box.height / density))
+                    .put("path", JSONArray(path)),
+            )
+            inner = path + name
+        }
+        group.children.forEach { collectComponents(it, appFiles, density, inner, out) }
     }
 
     private fun collect(node: SemanticsNode, density: Float, out: JSONArray) {

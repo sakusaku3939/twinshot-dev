@@ -26,6 +26,7 @@ one subdirectory per screen, named the same on both platforms.
 | `size` | Rendering size in logical units. |
 | `elements` | Text frames and platform controls. Order does not matter. |
 | `text_mask` | Optional image at screenshot resolution whose non-black pixels are glyphs (written by the iOS helper). |
+| `components` | Optional. Composables called from the app's code: `name`, `source` (`File.kt:line`), `frame`, and `path` (the app composables it is inside). Used only to name findings. |
 
 Element fields:
 
