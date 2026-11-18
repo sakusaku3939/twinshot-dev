@@ -53,9 +53,16 @@ SHAPE_MARGIN = 12
 """How far (dp) around a differing area its shape is looked for."""
 SHAPE_DELTA_E = 10.0
 """ΔE from the local background above which a pixel belongs to a shape."""
+STRONG_RATIO = 3.0
+"""Places in a differing area that differ this many times more than the
+area's median are reported on their own (a shape over a faint gradient)."""
+STRONG_SHARE = 0.5
+"""...unless they make up more than this share of the area."""
 SPACING_LIMIT = 1.0
 """Vertical shifts (dp) absorbed by row alignment up to this size are platform
 rounding; larger ones are reported as a spacing difference."""
+COVERED_FREE_SHARE = 0.25
+"""Share of a text frame that must overlap no other text to tell it is covered."""
 MASK_TEXT, MASK_NATIVE = 1, 2
 EIGHT = np.ones((3, 3), dtype=bool)
 
@@ -70,6 +77,9 @@ class Side:
     logical: np.ndarray
     """CIELAB at 1px per dp/pt."""
     elements: list[Element]
+    """Elements as drawn: clipped to the screen, hidden text left out."""
+    hidden: list[Element] = field(default_factory=list)
+    """Text elements the screen has but does not show (covered by others)."""
 
     @property
     def scale(self) -> int:
@@ -134,9 +144,48 @@ class Result:
         }
 
 
-def prepare(capture: Capture) -> Side:
+def prepare(capture: Capture, tol: Tolerance) -> Side:
     rgb, logical = load_screenshot(capture.screenshot, capture.size)
-    return Side(capture, rgb, rgb8_to_lab(rgb), logical, list(capture.elements))
+    lab = rgb8_to_lab(rgb)
+    width, height = capture.size
+    screen = Rect(0, 0, width, height)
+    # Only the part on screen is drawn: text cut off at the bottom edge is
+    # where its visible part is.
+    clipped = [Element(e.kind, frame, e.text) for e in capture.elements if (frame := _clip(e.frame, screen)) is not None]
+    hidden = [e for e in clipped if e.kind == "text" and _covered(e, clipped, lab, round(capture.scale), tol)]
+    elements = [e for e in clipped if not any(e is h for h in hidden)]
+    return Side(capture, rgb, lab, logical, elements, hidden)
+
+
+def _clip(rect: Rect, bounds: Rect) -> Rect | None:
+    x0, y0 = max(rect.x, bounds.x), max(rect.y, bounds.y)
+    x1, y1 = min(rect.x + rect.w, bounds.x + bounds.w), min(rect.y + rect.h, bounds.y + bounds.h)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return Rect(x0, y0, x1 - x0, y1 - y0)
+
+
+def _covered(element: Element, elements: list[Element], lab: np.ndarray, scale: int, tol: Tolerance) -> bool:
+    """Whether a text element is not drawn because something covers it, as
+    the swipe actions under a list row are in the semantics tree.
+
+    Where the frame overlaps no other text, its own glyphs would be drawn;
+    when nothing there differs from the rest by ``color_delta_e`` (faint
+    text still does), the text is not visible. Frames mostly overlapping
+    other text are not decided and count as drawn.
+    """
+    rows, cols = _rect_pixels(element.frame, scale, lab.shape[:2], pad=0)
+    free = np.ones((rows.stop - rows.start, cols.stop - cols.start), dtype=bool)
+    for other in elements:
+        if other is element or other.kind != "text":
+            continue
+        o_rows, o_cols = _rect_pixels(other.frame, scale, lab.shape[:2], pad=0)
+        free[max(o_rows.start - rows.start, 0) : max(o_rows.stop - rows.start, 0),
+             max(o_cols.start - cols.start, 0) : max(o_cols.stop - cols.start, 0)] = False
+    if free.size == 0 or free.sum() < COVERED_FREE_SHARE * free.size:
+        return False
+    pixels = lab[rows, cols][free]
+    return bool((delta_e(pixels, np.median(pixels, axis=0)) <= tol.color_delta_e).all())
 
 
 def _warp(side: Side, rows: np.ndarray) -> Side:
@@ -168,7 +217,7 @@ def _unwarp(rect: Rect | None, rows: np.ndarray, scale: int) -> Rect | None:
 
 
 def compare(base_capture: Capture, target_capture: Capture, tol: Tolerance) -> Result:
-    base, target = prepare(base_capture), prepare(target_capture)
+    base, target = prepare(base_capture, tol), prepare(target_capture, tol)
     if base.rgb.shape != target.rgb.shape or base.scale != target.scale:
         finding = Finding(
             "canvas",
@@ -205,15 +254,20 @@ def _compare_rows(
     target = _warp(original, rows) if aligned else original
     text, native, text_regions = _masks(base, target)
     excluded = text | native
-    bad = _differing(base.lab, target.lab, excluded, scale, tol.color_delta_e)
+    strength = _differing(base.lab, target.lab, excluded, scale, tol.color_delta_e)
+    bad = strength > tol.color_delta_e
 
     logical_mask = np.zeros(base.shape, dtype=np.uint8)
     logical_mask[_to_logical(text, scale)] = MASK_TEXT
     logical_mask[_to_logical(native, scale) & (logical_mask == 0)] = MASK_NATIVE
 
     findings = _spacing_findings(base, rows, base_masked) if aligned else []
-    findings += _pixel_findings(base, target, bad, _to_logical(excluded, scale), tol)
+    findings += _pixel_findings(base, target, original, bad, strength, _to_logical(excluded, scale), tol)
     text_findings, notes = _text_findings(base, target, text_regions, tol)
+    for side, which in ((base, "base"), (original, "target")):
+        for element in side.hidden:
+            x, y, w, h = (round(v) for v in element.frame.to_list())
+            notes.append(f"text {element.text!r} at ({x}, {y}) {w}x{h} is not visible in the {which} (covered); not compared")
     findings += text_findings
     findings += _control_findings(base, target, tol)
     if aligned:
@@ -316,7 +370,8 @@ def _to_logical(mask: np.ndarray, scale: int) -> np.ndarray:
 
 
 def _differing(a: np.ndarray, b: np.ndarray, excluded: np.ndarray, scale: int, limit: float) -> np.ndarray:
-    """``outside_range`` both ways, evaluated only where it can exceed ``limit``.
+    """``outside_range`` both ways, evaluated only where it can exceed ``limit``
+    (0 elsewhere).
 
     A pixel lies within ``limit`` of the colors around it on the other image
     whenever it is within ``limit`` of the pixel at the same place, so only
@@ -324,9 +379,9 @@ def _differing(a: np.ndarray, b: np.ndarray, excluded: np.ndarray, scale: int, l
     """
     candidates = (delta_e(a, b) > limit) & ~excluded
     ys, xs = np.nonzero(candidates)
-    bad = np.zeros(candidates.shape, dtype=bool)
+    strength = np.zeros(candidates.shape, dtype=np.float64)
     if len(ys) == 0:
-        return bad
+        return strength
     height, width = candidates.shape
     pa, pb = a[ys, xs], b[ys, xs]
     low_a, high_a = pa.copy(), pa.copy()
@@ -340,9 +395,8 @@ def _differing(a: np.ndarray, b: np.ndarray, excluded: np.ndarray, scale: int, l
             np.maximum(high_a, na, out=high_a)
             np.minimum(low_b, nb, out=low_b)
             np.maximum(high_b, nb, out=high_b)
-    outside = np.maximum(delta_e(pa, np.clip(pa, low_b, high_b)), delta_e(pb, np.clip(pb, low_a, high_a)))
-    bad[ys, xs] = outside > limit
-    return bad
+    strength[ys, xs] = np.maximum(delta_e(pa, np.clip(pa, low_b, high_b)), delta_e(pb, np.clip(pb, low_a, high_a)))
+    return strength
 
 
 def outside_range(pixels: np.ndarray, other: np.ndarray, reach: int) -> np.ndarray:
@@ -370,7 +424,7 @@ def clusters(mask: np.ndarray) -> list[tuple[int, tuple[int, int, int, int]]]:
 
 
 def _pixel_findings(
-    base: Side, target: Side, bad: np.ndarray, excluded: np.ndarray, tol: Tolerance
+    base: Side, target: Side, original: Side, bad: np.ndarray, strength: np.ndarray, excluded: np.ndarray, tol: Tolerance
 ) -> list[Finding]:
     scale = base.scale
     labels, count = ndi.label(bad, structure=EIGHT)
@@ -382,30 +436,132 @@ def _pixel_findings(
     kept = np.isin(labels, np.nonzero(areas >= tol.min_cluster_area)[0] + 1)
     if not kept.any():
         return findings
-    # Group nearby areas: one shifted card shows up as two edges.
-    grouped, groups = ndi.label(
-        ndi.binary_dilation(kept, structure=EIGHT, iterations=GROUP_GAP * scale // 2), structure=EIGHT
-    )
-    for index, part in enumerate(ndi.find_objects(grouped), start=1):
-        pixels = kept[part] & (grouped[part] == index)
-        ys, xs = np.nonzero(pixels)
-        y0, x0 = part[0].start + ys.min(), part[1].start + xs.min()
-        y1, x1 = part[0].start + ys.max() + 1, part[1].start + xs.max() + 1
-        rect = Rect(x0 / scale, y0 / scale, (x1 - x0) / scale, (y1 - y0) / scale)
-        area = float(pixels.sum()) / scale**2
-        window = (slice(y0, y1), slice(x0, x1))
-        selected = pixels[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
-        color_a = lab_to_hex(np.median(base.lab[window][selected], axis=0))
-        color_b = lab_to_hex(np.median(target.lab[window][selected], axis=0))
-        label = _area_label(rect, _components(base, target))
-        details = {"area": round(area, 1), "base_color": color_a, "target_color": color_b}
-        message = f"{label} differs over {area:.0f} dp² ({color_a} → {color_b})"
-        moved = _movement(base, target, excluded, rect, tol)
-        if moved is not None:
-            details["moved"] = list(moved)
-            message += f"; it matches when moved by ({moved[0]:+d}, {moved[1]:+d})"
-        findings.append(Finding("pixels", label, message, rect, rect, details))
+    sized: dict[str, np.ndarray] = {}
+    for pixels in _strong_split(_groups(kept, scale), strength, scale, tol):
+        finding = _area_finding(base, target, original, pixels, excluded, tol)
+        shape = finding.details.get("shape")
+        if shape is None:
+            findings.append(finding)
+            continue
+        # The edges of one shape drawn a size smaller can fall apart (left
+        # and right once rows are aligned): report the shape once.
+        key = repr(shape)
+        sized[key] = pixels if key not in sized else sized[key] | pixels
+    for pixels in sized.values():
+        findings.append(_area_finding(base, target, original, pixels, excluded, tol))
     return _merge_moves(findings, _components(base, target))
+
+
+def _groups(mask: np.ndarray, scale: int) -> list[np.ndarray]:
+    """Nearby areas of ``mask`` as one group each: one shifted card shows up as two edges."""
+    grouped, _ = ndi.label(ndi.binary_dilation(mask, structure=EIGHT, iterations=GROUP_GAP * scale // 2), structure=EIGHT)
+    return [mask & (grouped == index) for index in range(1, int(grouped.max()) + 1)]
+
+
+def _strong_split(groups: list[np.ndarray], strength: np.ndarray, scale: int, tol: Tolerance) -> list[np.ndarray]:
+    """Groups with places that differ far more than the rest (a shape drawn
+    a size smaller over a faintly different gradient) report those places
+    on their own; otherwise the shape would only add to the gradient's area."""
+    out = []
+    for group in groups:
+        strong = group & (strength > STRONG_RATIO * np.median(strength[group]))
+        parts = [part for part in _groups(strong, scale) if part.sum() / scale**2 >= tol.min_cluster_area]
+        total = sum(int(part.sum()) for part in parts)
+        if not parts or total > STRONG_SHARE * group.sum():
+            out.append(group)
+            continue
+        rest = group.copy()
+        for part in parts:
+            rest &= ~part
+        out.extend(parts)
+        if rest.sum() / scale**2 >= tol.min_cluster_area:
+            out.append(rest)
+    return out
+
+
+def _area_finding(base: Side, target: Side, original: Side, pixels: np.ndarray, excluded: np.ndarray, tol: Tolerance) -> Finding:
+    scale = base.scale
+    ys, xs = np.nonzero(pixels)
+    y0, x0, y1, x1 = ys.min(), xs.min(), ys.max() + 1, xs.max() + 1
+    rect = Rect(x0 / scale, y0 / scale, (x1 - x0) / scale, (y1 - y0) / scale)
+    area = float(pixels.sum()) / scale**2
+    color_a = lab_to_hex(np.median(base.lab[pixels], axis=0))
+    color_b = lab_to_hex(np.median(target.lab[pixels], axis=0))
+    label = _area_label(rect, _components(base, target))
+    details = {"area": round(area, 1), "base_color": color_a, "target_color": color_b}
+    message = f"{label} differs over {area:.0f} dp² ({color_a} → {color_b})"
+    moved = _movement(base, target, excluded, rect, tol)
+    if moved is not None:
+        details["moved"] = list(moved)
+        message += _moved_text(moved)
+        return Finding("pixels", label, message, rect, rect, details)
+    sized = _drawn_size(base, target, original, pixels, tol)
+    if sized is not None:
+        a, b = sized
+        details["shape"] = {"base": a.to_list(), "target": b.to_list()}
+        message += f"; the shape at ({a.x:.0f}, {a.y:.0f}) {a.w:.0f}x{a.h:.0f} is drawn {b.w:.0f}x{b.h:.0f} at ({b.x:.0f}, {b.y:.0f}) in the target"
+    return Finding("pixels", label, message, rect, rect, details)
+
+
+def _moved_text(moved: tuple[int, int] | list[int]) -> str:
+    return f"; in the target it is offset by ({moved[0]:+d}, {moved[1]:+d})"
+
+
+def _drawn_size(base: Side, target: Side, original: Side, pixels: np.ndarray, tol: Tolerance) -> tuple[Rect, Rect] | None:
+    """Bounds of the shape a differing area belongs to on each side, when its
+    size differs by more than ``tol.size``.
+
+    At the differing pixels one side shows the shape and the other its
+    surroundings; the shape's color is whichever of the two is farther from
+    the surroundings. On each side the shape is what is closer to that color
+    than to the surroundings' and overlaps the differing area's bounds; the
+    target's is looked for in ``original`` (before row alignment), so its
+    bounds are in the target's own coordinates.
+    """
+    scale = base.scale
+    logical = _to_logical(pixels, scale)
+    ys, xs = np.nonzero(logical)
+    y0, x0, y1, x1 = int(ys.min()), int(xs.min()), int(ys.max()) + 1, int(xs.max()) + 1
+    height, width = base.shape
+    for margin in (SHAPE_MARGIN, 2 * SHAPE_MARGIN, 4 * SHAPE_MARGIN):
+        wy0, wy1 = max(y0 - margin, 0), min(y1 + margin, height)
+        wx0, wx1 = max(x0 - margin, 0), min(x1 + margin, width)
+        window_a, window_b = base.logical[wy0:wy1, wx0:wx1], original.logical[wy0:wy1, wx0:wx1]
+        ring = np.ones(window_a.shape[:2], dtype=bool)
+        ring[y0 - wy0 : y1 - wy0, x0 - wx0 : x1 - wx0] = False
+        if not ring.any():
+            return None
+        surroundings = np.median(window_a[ring], axis=0)
+        color_a, color_b = np.median(base.lab[pixels], axis=0), np.median(target.lab[pixels], axis=0)
+        if delta_e(color_a, color_b) <= SHAPE_DELTA_E:
+            # The same thing drawn in a slightly different color, not a
+            # shape on one side and its surroundings on the other.
+            return None
+        shape_color = color_a if delta_e(color_a, surroundings) >= delta_e(color_b, surroundings) else color_b
+        if delta_e(shape_color, surroundings) <= SHAPE_DELTA_E:
+            return None
+        bounds = []
+        for window in (window_a, window_b):
+            drawn = delta_e(window, shape_color) < delta_e(window, surroundings)
+            shapes, _ = ndi.label(drawn, structure=EIGHT)
+            touching = set(np.unique(shapes[y0 - wy0 : y1 - wy0, x0 - wx0 : x1 - wx0]).tolist()) - {0}
+            if not touching:
+                return None
+            shape = np.isin(shapes, list(touching))
+            # Reaching the window's edge (other than the screen's): look wider.
+            if (shape[0].any() and wy0 > 0) or (shape[-1].any() and wy1 < height) or (
+                shape[:, 0].any() and wx0 > 0
+            ) or (shape[:, -1].any() and wx1 < width):
+                break
+            sy, sx = np.nonzero(shape)
+            bounds.append(Rect(wx0 + int(sx.min()), wy0 + int(sy.min()), int(sx.max() - sx.min()) + 1, int(sy.max() - sy.min()) + 1))
+        if len(bounds) < 2:
+            continue
+        a, b = bounds
+        if abs(a.w - b.w) <= tol.size and abs(a.h - b.h) <= tol.size:
+            return None
+        return a, b
+    return None
 
 
 def _components(base: Side, target: Side) -> list[Component]:
@@ -440,8 +596,8 @@ def _merge_moves(findings: list[Finding], components: list[Component]) -> list[F
         partner.label, partner.base, partner.target = label, rect, rect
         partner.details["area"] = round(area, 1)
         partner.message = (
-            f"{label} differs over {area:.0f} dp² ({partner.details['base_color']} → {partner.details['target_color']}); "
-            f"it matches when moved by ({moved[0]:+d}, {moved[1]:+d})"
+            f"{label} differs over {area:.0f} dp² ({partner.details['base_color']} → {partner.details['target_color']})"
+            + _moved_text(moved)
         )
     return merged
 

@@ -12,10 +12,10 @@ iOS と Android の UI が見た目どおりに移植できているかを確か
 $ twinshot compare captures/android captures/ios
 FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
   [pixels] area at (32, 165) 338x44 in ProfileScreen differs over 13446 dp² (#5B6CFF → #6C63FF)
-  [pixels] area at (127, 241) 7x69 in ProfileScreen differs over 160 dp² (#F4F5FA → #FFFFFF); it matches when moved by (+3, +0)
-  [pixels] area at (268, 241) 7x69 in ProfileScreen differs over 160 dp² (#F4F5FA → #FFFFFF); it matches when moved by (-3, +0)
-  [pixels] area at (142, 257) 1x37 in ProfileScreen differs over 24 dp² (#F4F5FA → #FFFFFF); it matches when moved by (-1, +0)
-  [pixels] area at (259, 257) 1x37 in ProfileScreen differs over 24 dp² (#F4F5FA → #FFFFFF); it matches when moved by (+1, +0)
+  [pixels] area at (127, 241) 7x69 in ProfileScreen differs over 160 dp² (#F4F5FA → #FFFFFF); in the target it is offset by (+3, +0)
+  [pixels] area at (268, 241) 7x69 in ProfileScreen differs over 160 dp² (#F4F5FA → #FFFFFF); in the target it is offset by (-3, +0)
+  [pixels] area at (142, 257) 1x37 in ProfileScreen differs over 24 dp² (#F4F5FA → #FFFFFF); in the target it is offset by (-1, +0)
+  [pixels] area at (259, 257) 1x37 in ProfileScreen differs over 24 dp² (#F4F5FA → #FFFFFF); in the target it is offset by (+1, +0)
   [pixels] area at (152, 325) 56x56 in ProfileScreen differs over 2968 dp² (#06D6A0 → #2EC4B6)
   [text_position] text at (55, 251) 39x29 in ProfileScreen is offset by (+1.3, +0.0)
   [text_position] text at (308, 251) 39x29 in ProfileScreen is offset by (-1.3, +0.0)
@@ -47,7 +47,7 @@ FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
 4. **画素を比べる。** 画面の解像度のまま、ある画素の色が、相手の画像の1dp以内にある色の範囲から `color_delta_e` より大きく外れていれば「異なる」とします。これを両方向で調べます。アンチエイリアスのかかった縁は周囲の色の混ざりなので範囲に収まりますが、塗りの色の変更、1dpの線、動いた図形は収まりません。
 5. **面積で不合格にする。** つながった異なる画素の面積が `min_cluster_area` に達したとき、または1つの図形（例えば24dpのアイコン）の上にある小さな差を合計して、その図形の5%に達したときに不合格にします。1段階大きく描かれたアイコンは、線に沿った細い差にしかならないためです。合否はここで確定し、これより後の処理で不合格が合格に変わることはありません。
 6. **行をそろえる（不合格の画面だけ）。** 不合格の理由を説明するため、検査対象の行を基準にそろえます。直前の行をくり返すだけの余白の行は、1画素ずつ、どちら側でも読み飛ばせます。中身のある行は必ず一致させます。そのうえでもう一度比べます。余白が多い・少ない箇所は、その下がすべて異なるのではなく、1件の `spacing` として報告します。小さなずれが積み重なる場合（リストの各項目が少しずつ高いなど）は、1件のなだらかな `spacing` として報告します。
-7. **説明する。** 近くの異なる範囲は1件の指摘にまとめ、座標、両側の色、含まれるアプリの部品名、ずらすと一致する場合はそのずれ量を添えます。文字の範囲は、文言ではなく重なりで対応付けます。文字列は完全一致で比べ、描画された大きさ、位置、色、行数は別に検査します。折り返す文字は、改行の位置がプラットフォームで違うため、幅では比べません。描画の様子を測れなかった文字は notes に挙げますが、文字列の検査は行います。標準部品は位置で検査します。
+7. **説明する。** 近くの異なる範囲は1件の指摘にまとめ、座標、両側の色、含まれるアプリの部品名、ずらすと一致する場合はそのずれ量を添えます。範囲の中に、ほかより3倍以上強く異なる箇所があれば（わずかに色の違うグラデーションの上で、円が小さく描かれている場合など）、その箇所を別の指摘にし、図形の大きさが両側で違えば両方の位置と大きさを添えます。文字の範囲は、文言ではなく重なりで対応付けます。文字列は完全一致で比べ、描画された大きさ、位置、色、行数は別に検査します。折り返す文字は、改行の位置がプラットフォームで違うため、幅では比べません。描画の様子を測れなかった文字は notes に挙げますが、文字列の検査は行います。標準部品は位置で検査します。
 
 ## インストール
 
@@ -112,7 +112,7 @@ view-debug のデータがない場合や、文字のデータ形式が想定と
 twinshot compare captures/android captures/ios --approvals twinshot-approvals
 ```
 
-1つ目の引数が基準です。終了コードは、すべての指摘が承認済みなら 0、未承認の指摘があるか画面が欠けていれば 1、入力の誤りなら 2 です。`twinshot-out/` には、`report.json` と画面ごとの PNG（基準、検査対象、異なる画素。文字は青、標準部品はオレンジで示します）を出力します。`report.json` の各画面には `findings`（指摘）と `notes` が入ります。`notes` は描画の様子を測れなかった文字の一覧で、不合格の理由にはなりません。
+1つ目の引数が基準です。終了コードは、すべての指摘が承認済みなら 0、未承認の指摘があるか画面が欠けていれば 1、入力の誤りなら 2 です。`twinshot-out/` には、`report.json` と画面ごとの PNG（基準、検査対象、異なる画素。文字は青、標準部品はオレンジで示します）を出力します。`report.json` の各画面には `findings`（指摘）と `notes` が入ります。`notes` は描画の様子を測れなかった文字と、ほかの要素に覆われて見えない文字の一覧で、不合格の理由にはなりません。
 
 ### 4. 意図した差を承認する
 
@@ -129,7 +129,7 @@ twinshot approve captures/android captures/ios \
 
 | 検査 | 意味 |
 |---|---|
-| `pixels` | つながった異なる画素が `min_cluster_area` に達した、または小さな図形の5%以上を覆った（`shape_share`）。両側の色と、ずらして説明できる場合はずれ量（`moved`）を示す |
+| `pixels` | つながった異なる画素が `min_cluster_area` に達した、または小さな図形の5%以上を覆った（`shape_share`）。両側の色と、ずらして説明できる場合はずれ量（`moved`）、図形の大きさが違う場合は両側の位置と大きさ（`shape`）を示す |
 | `spacing` | 検査対象のある箇所で、縦の余白が1dpを超えて多い・少ない（`shift`）。または小さなずれが積み重なって1dpを超えた（`gradual`） |
 | `text_missing` / `text_extra` | 文字の行が片側にしか描かれていない |
 | `text_size` / `text_position` | 描画された文字の大きさ・位置が違う |
@@ -158,6 +158,7 @@ min_cluster_area = 6.0  # dp²
 - 端数のある文字サイズでは、行の高さが整数の画素にならないため、長い画面ではずれが積み重なり（なだらかな `spacing` として報告）、一方のプラットフォームで1文字あたり約0.15dp広く組まれます。テストでは整数のサイズを使ってください。
 - テスト用フォントの行の設定は、3倍の解像度を前提にしています。
 - iOS の文字の取得は、SwiftUI の内部 API（view-debug）と、そのツリーの内部の形式に依存します。検証したのは iOS 26.5 で、ほかのバージョンでは確認が必要です。回帰テストでは List、Form、遅延スタック、グリッド、入れ子のスクロール、ナビゲーションの中身、複数の書式が混ざった文字、Unicode の文字列を確かめています。UIKit が描くナビゲーションタイトルはこのツリーに現れないので、画素で比べます。
+- 文字の枠は画面内に切り詰めて扱います。枠のうちほかの文字と重ならない部分に、周りと色の違う画素が1つもない文字は、覆われて見えないものとして比較から外し、notes に挙げます（Compose のスワイプ操作の下にある文字など）。重ならない部分が枠の25%未満の文字は判定せず、見えているものとして扱います。
 - 重なり合う文字の範囲は1つの範囲として扱います。独立に重ねた文字は、対応があいまいになることがあります。色の差が小さく、描画された大きさや色を測れない文字でも、文字列は検査します。
 - 末尾が省略記号で切れる文字は、切れる位置がプラットフォームごとに違うため、差として報告されます。承認してください。
 - アプリのフォントの入口を通らない文字（システムフォントの直接指定、絵文字、テスト用フォントにない文字）も、SwiftUI が公開していれば文字列と枠は記録しますが、フォントの違いによるレイアウトや描画の差が出ることがあります。画像の中の文字は画素としてだけ比べます。同梱のテスト用フォントはラテン、ギリシャ、キリル文字に対応しています。日本語用は `fonts/make_test_fonts.py --japanese` で作れます。

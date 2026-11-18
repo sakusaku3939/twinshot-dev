@@ -334,3 +334,48 @@ def test_capture_requires_text_strings_and_current_schema(tmp_path):
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="unsupported schema"):
         Capture.load(path)
+
+
+def _gradient_with_circle(green_shift: int, diameter: int):
+    def paint(d):
+        for x in range(200 * 3):
+            t = x / (200 * 3)
+            color = (round(0x70 + (0x86 - 0x70) * t), round(0x57 + (0xF7 - 0x57) * t) + green_shift, 0xF5)
+            d.line([x, 210 * 3, x, 310 * 3], fill=color)
+        cx, cy, r = 100, 260, diameter / 2
+        d.ellipse(px([cx - r, cy - r, cx + r, cy + r]), fill="#5559AC")
+
+    return paint
+
+
+def test_shape_drawn_smaller_over_a_faintly_different_gradient_is_named(tmp_path):
+    # The gradient's faint difference covers the whole band; the circle's
+    # edge must still come out as its own finding with both sizes.
+    base = Screen(extra=[_gradient_with_circle(0, 48)])
+    a, b = pair(tmp_path, base, base.but(extra=[_gradient_with_circle(4, 36)]))
+    shapes = [f.details["shape"] for f in compare(a, b, Tolerance()).open_findings if "shape" in f.details]
+    assert len(shapes) == 1, shapes
+    assert shapes[0]["base"][2:] == [48, 48] and shapes[0]["target"][2:] == [36, 36]
+
+
+def test_covered_text_is_left_out_and_noted(tmp_path):
+    from twinshot.model import Element
+
+    # Text the semantics tree has under the card (a swipe action) but the
+    # screen does not show.
+    a, b = pair(tmp_path, Screen(), Screen())
+    a.elements.append(Element("text", Rect(100, 40, 60, 20), "Remove Item"))
+    for result in (compare(a, b, Tolerance()), compare(b, a, Tolerance())):
+        assert result.passed, [f.message for f in result.findings]
+        assert any("'Remove Item'" in note and "covered" in note for note in result.notes), result.notes
+
+
+def test_text_cut_off_at_the_screen_edge_is_compared_where_it_is_drawn(tmp_path):
+    from twinshot.model import Element
+
+    # Android clips the frame to the screen; iOS reports the full frame.
+    a, b = pair(tmp_path, Screen(), Screen())
+    a.elements.append(Element("text", Rect(16, 310, 60, 10), "Edge"))
+    b.elements.append(Element("text", Rect(16, 310, 60, 25), "Edge"))
+    for result in (compare(a, b, Tolerance()), compare(b, a, Tolerance())):
+        assert "text_content" not in checks(result), [f.message for f in result.findings]
