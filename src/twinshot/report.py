@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -143,7 +144,7 @@ def _html_screen(r: Result) -> str:
     items += [f'<li class="note">note: {html.escape(note)}</li>' for note in r.notes]
     if items:
         parts.append("<ul>" + "".join(items) + "</ul>")
-    parts.append(f'<img src="{html.escape(r.name)}.png" alt="{html.escape(r.name)}: base, target and differing pixels">')
+    parts.append(f'<img src="{html.escape(quote(r.name))}.png" alt="{html.escape(r.name)}: base, target and differing pixels">')
     parts.append("</section>")
     return "\n".join(parts)
 
@@ -163,7 +164,7 @@ def write_html(results: list[Result], missing: list[str], extra: list[str], stal
     ]
     if results:
         lines.append("<ul>" + "".join(
-            f'<li><a href="#{html.escape(r.name)}">{html.escape(r.name)}</a>: '
+            f'<li><a href="#{html.escape(quote(r.name))}">{html.escape(r.name)}</a>: '
             f'{"PASS" if r.passed else f"FAIL, {len(r.open_findings)} finding(s)"}</li>'
             for r in results
         ) + "</ul>")
