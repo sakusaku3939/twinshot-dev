@@ -441,7 +441,7 @@ def _pixel_findings(
     kept = np.isin(labels, np.nonzero(areas >= tol.min_cluster_area)[0] + 1)
     if not kept.any():
         return findings
-    sized: dict[str, np.ndarray] = {}
+    sized: dict[str, tuple[np.ndarray, Finding | None]] = {}
     for pixels in _strong_split(_groups(kept, scale), strength, scale, tol):
         finding = _area_finding(base, target, original, pixels, excluded, tol)
         shape = finding.details.get("shape")
@@ -451,9 +451,9 @@ def _pixel_findings(
         # The edges of one shape drawn a size smaller can fall apart (left
         # and right once rows are aligned): report the shape once.
         key = repr(shape)
-        sized[key] = pixels if key not in sized else sized[key] | pixels
-    for pixels in sized.values():
-        findings.append(_area_finding(base, target, original, pixels, excluded, tol))
+        sized[key] = (pixels, finding) if key not in sized else (sized[key][0] | pixels, None)
+    for pixels, finding in sized.values():
+        findings.append(finding or _area_finding(base, target, original, pixels, excluded, tol))
     return _merge_moves(findings, _components(base, target))
 
 
