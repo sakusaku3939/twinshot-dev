@@ -1,9 +1,12 @@
-"""Report output: JSON for tools and agents, one annotated PNG per screen for humans."""
+"""Report output: JSON for tools and agents, one annotated PNG per screen for
+humans, and optionally one HTML page that shows them together."""
 
 from __future__ import annotations
 
+import html
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -105,6 +108,76 @@ def write_image(result: Result, path: Path) -> None:
             draw.rectangle([x0 - 2, y0 - 2, x0 + rect.w * PANEL_SCALE + 2, y0 + rect.h * PANEL_SCALE + 2], outline=(230, 20, 20, 255), width=3)
             draw.text((x0, y0 - 14), finding.check, fill=(230, 20, 20, 255))
     canvas.convert("RGB").save(path)
+
+
+HTML_STYLE = """
+body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #202124; margin: 24px; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 32px 0 4px; }
+.meta { color: #5f6368; margin: 0 0 8px; }
+.status { display: inline-block; padding: 0 8px; border-radius: 4px; color: #fff; font-weight: 600; }
+.pass { background: #188038; } .fail { background: #d93025; }
+ul { padding-left: 20px; } li { margin: 2px 0; }
+.check { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #d93025; }
+.approved { color: #5f6368; } .approved .check { color: #5f6368; }
+.note { color: #5f6368; }
+img { max-width: 100%; border: 1px solid #dadce0; margin-top: 8px; }
+"""
+
+
+def _html_screen(r: Result) -> str:
+    coverage = r.coverage()
+    approved = len(r.findings) - len(r.open_findings)
+    status = "PASS" if r.passed else "FAIL"
+    parts = [
+        f'<section id="{html.escape(r.name)}">',
+        f'<h2><span class="status {status.lower()}">{status}</span> {html.escape(r.name)}</h2>',
+        f'<p class="meta">{html.escape(r.base.capture.platform)} → {html.escape(r.target.capture.platform)}: '
+        f"{len(r.open_findings)} finding(s)" + (f", {approved} approved" if approved else "")
+        + f", {coverage['compared']:.0%} pixel-compared (text {coverage['text']:.0%}, controls {coverage['native']:.0%})</p>",
+    ]
+    items = [
+        f'<li class="{"approved" if f.approved else ""}"><span class="check">[{html.escape(f.check)}]</span> '
+        f"{html.escape(f.message)}{' (approved)' if f.approved else ''}</li>"
+        for f in r.findings
+    ]
+    items += [f'<li class="note">note: {html.escape(note)}</li>' for note in r.notes]
+    if items:
+        parts.append("<ul>" + "".join(items) + "</ul>")
+    parts.append(f'<img src="{html.escape(quote(r.name))}.png" alt="{html.escape(r.name)}: base, target and differing pixels">')
+    parts.append("</section>")
+    return "\n".join(parts)
+
+
+def write_html(results: list[Result], missing: list[str], extra: list[str], stale: list[Approval], out_dir: Path) -> Path:
+    """One page with every screen's findings next to its PNG (same directory)."""
+    passed = all(r.passed for r in results) and not missing and not extra
+    status = "PASS" if passed else "FAIL"
+    failing = sum(not r.passed for r in results) + len(missing) + len(extra)
+    lines = [
+        "<!doctype html>",
+        '<html lang="en"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f"<title>twinshot {status}</title><style>{HTML_STYLE}</style></head><body>",
+        f'<h1><span class="status {status.lower()}">{status}</span> twinshot report</h1>',
+        f'<p class="meta">{len(results) + len(missing) + len(extra)} screen(s), {failing} failing · twinshot {__version__}</p>',
+    ]
+    if results:
+        lines.append("<ul>" + "".join(
+            f'<li><a href="#{html.escape(quote(r.name))}">{html.escape(r.name)}</a>: '
+            f'{"PASS" if r.passed else f"FAIL, {len(r.open_findings)} finding(s)"}</li>'
+            for r in results
+        ) + "</ul>")
+    problems = [f"{html.escape(n)}: screen is not in the target" for n in missing]
+    problems += [f"{html.escape(n)}: screen is only in the target" for n in extra]
+    problems += [f"approval no longer used: {html.escape(a.screen)} [{html.escape(a.check)}] {html.escape(a.label)}" for a in stale]
+    if problems:
+        lines.append("<ul>" + "".join(f"<li>{p}</li>" for p in problems) + "</ul>")
+    lines += [_html_screen(r) for r in results]
+    lines.append("</body></html>")
+    path = out_dir / "report.html"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
 
 
 def write(results: list[Result], missing: list[str], extra: list[str], stale: list[Approval], out_dir: Path) -> Path:
