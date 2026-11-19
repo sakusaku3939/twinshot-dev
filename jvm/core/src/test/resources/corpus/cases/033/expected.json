@@ -1,0 +1,18 @@
+{
+ "test": "tests/test_compare.py::test_button_title_is_masked_but_shape_is_compared",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": true,
+ "coverage": {
+  "compared": 0.9602,
+  "text": 0.0211,
+  "native": 0.0187
+ },
+ "findings": [],
+ "notes": []
+}

@@ -1,0 +1,21 @@
+{
+ "schema": "twinshot/capture@4",
+ "platform": "ios",
+ "scale": 3.0,
+ "size": [
+  200.0,
+  320.0
+ ],
+ "screenshot": "../../../../images/091bece5305b16946e1a.png",
+ "elements": [
+  {
+   "kind": "switch",
+   "frame": [
+    140.0,
+    168.0,
+    44.0,
+    24.0
+   ]
+  }
+ ]
+}

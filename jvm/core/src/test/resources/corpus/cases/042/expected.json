@@ -1,0 +1,63 @@
+{
+ "test": "tests/test_compare.py::test_approval_does_not_hide_a_new_difference_elsewhere",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "pixels",
+   "label": "area at (136, 46) 4x4",
+   "message": "area at (136, 46) 4x4 differs over 19 dp² (#1A73E8 → #FFFFFF); in the target it is offset by (+0, -7)",
+   "base": [
+    136.0,
+    46.0,
+    4.33,
+    4.33
+   ],
+   "target": [
+    136.0,
+    46.0,
+    4.33,
+    4.33
+   ],
+   "area": 18.8,
+   "base_color": "#1A73E8",
+   "target_color": "#FFFFFF",
+   "moved": [
+    0,
+    -7
+   ]
+  },
+  {
+   "check": "pixels",
+   "label": "area at (16, 160) 40x40",
+   "message": "area at (16, 160) 40x40 differs over 1277 dp² (#E8710A → #188038)",
+   "base": [
+    16.0,
+    160.0,
+    40.33,
+    40.33
+   ],
+   "target": [
+    16.0,
+    160.0,
+    40.33,
+    40.33
+   ],
+   "area": 1277.4,
+   "base_color": "#E8710A",
+   "target_color": "#188038"
+  }
+ ],
+ "notes": []
+}

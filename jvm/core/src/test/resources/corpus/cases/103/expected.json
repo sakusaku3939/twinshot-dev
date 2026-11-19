@@ -1,0 +1,18 @@
+{
+ "test": "tests/test_patterns.py::test_same_design_passes_both_ways[gradient-card-with-noise]",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": true,
+ "coverage": {
+  "compared": 1.0,
+  "text": 0.0,
+  "native": 0.0
+ },
+ "findings": [],
+ "notes": []
+}

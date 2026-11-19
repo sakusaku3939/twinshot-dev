@@ -1,0 +1,43 @@
+{
+ "test": "tests/test_compare.py::test_horizontally_moved_shape_is_reported_with_its_movement",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "pixels",
+   "label": "area at (16, 160) 48x40",
+   "message": "area at (16, 160) 48x40 differs over 627 dp² (#E8710A → #F4F5FA); in the target it is offset by (+8, +0)",
+   "base": [
+    16.0,
+    160.0,
+    48.33,
+    40.33
+   ],
+   "target": [
+    16.0,
+    160.0,
+    48.33,
+    40.33
+   ],
+   "area": 627.2,
+   "base_color": "#E8710A",
+   "target_color": "#F4F5FA",
+   "moved": [
+    8,
+    0
+   ]
+  }
+ ],
+ "notes": []
+}

@@ -1,0 +1,18 @@
+{
+ "test": "tests/test_compare.py::test_native_control_look_is_not_reported",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": true,
+ "coverage": {
+  "compared": 0.9604,
+  "text": 0.0112,
+  "native": 0.0284
+ },
+ "findings": [],
+ "notes": []
+}

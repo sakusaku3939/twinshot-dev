@@ -1,0 +1,24 @@
+{
+ "test": "tests/test_compare.py::test_different_canvas_is_reported",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 1.0,
+  "text": 0.0,
+  "native": 0.0
+ },
+ "findings": [
+  {
+   "check": "canvas",
+   "label": "screen",
+   "message": "rendering is 660x960 px instead of 600x960 px"
+  }
+ ],
+ "notes": []
+}

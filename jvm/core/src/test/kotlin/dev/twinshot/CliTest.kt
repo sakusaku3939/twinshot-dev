@@ -1,0 +1,146 @@
+package dev.twinshot
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class CliTest {
+    private fun pair(baseName: String, edit: (MutableList<Element>) -> Unit = {}, case: String = "037"): Pair<File, File> {
+        val dir = Fixtures.tempDir()
+        Fixtures.copy(Fixtures.base(case), File(dir, "a"), baseName)
+        Fixtures.copy(Fixtures.target(case), File(dir, "b"), baseName, edit)
+        return File(dir, "a") to File(dir, "b")
+    }
+
+    @Test
+    fun htmlReportListsFindingsNextToEachScreen() {
+        val (a, b) = pair("home", edit = { elements ->
+            val title = elements.indexOfFirst { it.kind == Kind.TEXT }
+            elements[title] = elements[title].copy(text = "<b>Hallo</b>")
+        })
+        val out = File(a.parentFile, "out")
+        assertEquals(1, runCli(listOf("compare", a.path, b.path, "--out", out.path, "--html")))
+        val page = File(out, "report.html").readText()
+        assertTrue("<img src=\"home.png\"" in page && File(out, "home.png").exists())
+        assertTrue("[pixels]" in page && "[text_content]" in page)
+        assertTrue("<b>Hallo</b>" !in page && "&lt;b&gt;Hallo&lt;/b&gt;" in page)
+    }
+
+    @Test
+    fun htmlReportIsOnlyWrittenWhenAsked() {
+        val (a, b) = pair("home", case = "001")
+        val out = File(a.parentFile, "out")
+        assertEquals(0, runCli(listOf("compare", a.path, b.path, "--out", out.path)))
+        assertFalse(File(out, "report.html").exists())
+    }
+
+    @Test
+    fun htmlReportLinksWorkForScreenNamesWithUrlCharacters() {
+        val (a, b) = pair("home #1", case = "001")
+        val out = File(a.parentFile, "out")
+        assertEquals(0, runCli(listOf("compare", a.path, b.path, "--out", out.path, "--html")))
+        val page = File(out, "report.html").readText()
+        assertTrue("<img src=\"home%20%231.png\"" in page && File(out, "home #1.png").exists())
+        assertTrue("<a href=\"#home%20%231\">" in page && "<section id=\"home #1\">" in page)
+    }
+
+    @Test
+    fun inputErrorsExitWithTwo() {
+        assertEquals(2, runCli(listOf("compare", "/nonexistent/a", "/nonexistent/b")))
+        assertEquals(2, runCli(listOf("compare", "only-one")))
+    }
+
+    @Test
+    fun unknownConfigKeysAreRejected() {
+        val path = File(Fixtures.tempDir(), "twinshot.toml")
+        path.writeText("[tolerance]\nnope = 1\n")
+        assertFailsWith<IllegalArgumentException> { Tolerance.load(path) }
+        path.writeText("[tolerance]\nsize = 3\n[other]\nx = 1\n")
+        assertFailsWith<IllegalArgumentException> { Tolerance.load(path) }
+        path.writeText("[tolerance]\nsize = 3\ncolor_delta_e = 2.5\n")
+        val tol = Tolerance.load(path)
+        assertEquals(3.0, tol.size)
+        assertEquals(2.5, tol.colorDeltaE)
+    }
+
+    @Test
+    fun captureRequiresTextStringsAndCurrentSchema() {
+        val dir = Fixtures.tempDir()
+        val capture = Fixtures.copy(Fixtures.base("001"), dir, "screen")
+        val path = File(capture.screenshot.parentFile, "capture.json")
+        val original = path.readText()
+        path.writeText(original.replaceFirst("\"kind\": \"text\",", "\"kind\": \"text\", \"nope\": 1,").replace(Regex(",\\s*\"text\": \"[^\"]*\"\\s*}"), "}"))
+        val e = assertFailsWith<IllegalArgumentException> { Capture.load(path) }
+        assertTrue("must include a string" in e.message.orEmpty(), e.message)
+        path.writeText(original)
+        path.writeText(path.readText().replace("twinshot/capture@4", "twinshot/capture@3"))
+        val error = assertFailsWith<IllegalArgumentException> { Capture.load(path) }
+        assertTrue("unsupported schema" in error.message.orEmpty())
+    }
+
+    @Test
+    fun malformedCapturesAreInputErrors() {
+        val dir = Fixtures.tempDir()
+        val capture = Fixtures.copy(Fixtures.base("001"), File(dir, "a"), "screen")
+        Fixtures.copy(Fixtures.target("001"), File(dir, "b"), "screen")
+        val path = File(capture.screenshot.parentFile, "capture.json")
+        path.writeText(path.readText().replace("\"platform\"", "\"platfrom\""))
+        assertEquals(2, runCli(listOf("compare", File(dir, "a").path, File(dir, "b").path, "--out", File(dir, "out").path)))
+        path.writeText("[1, 2]")
+        assertEquals(2, runCli(listOf("compare", File(dir, "a").path, File(dir, "b").path, "--out", File(dir, "out").path)))
+    }
+
+    @Test
+    fun fractionalScaleIsAnInputError() {
+        val dir = Fixtures.tempDir()
+        Fixtures.copy(Fixtures.base("001").copy(scale = 2.625), File(dir, "a"), "screen")
+        Fixtures.copy(Fixtures.target("001"), File(dir, "b"), "screen")
+        assertEquals(2, runCli(listOf("compare", File(dir, "a").path, File(dir, "b").path, "--out", File(dir, "out").path)))
+        val ex = assertFailsWith<IllegalArgumentException> { prepare(Fixtures.base("001").copy(scale = 2.625), Tolerance()) }
+        assertTrue("not a whole number" in ex.message.orEmpty())
+        val sized = assertFailsWith<IllegalArgumentException> { prepare(Fixtures.base("001").copy(scale = 2.0), Tolerance()) }
+        assertTrue("size × scale" in sized.message.orEmpty())
+    }
+
+    @Test
+    fun optionsAreChecked() {
+        val (a, b) = pair("home", case = "001")
+        assertEquals(2, runCli(listOf("compare", a.path, b.path, "--html=yes")))
+        assertEquals(2, runCli(listOf("compare", a.path, b.path, "--nope")))
+        assertEquals(0, runCli(listOf("compare", "-h")))
+        assertEquals(0, runCli(listOf("approve", "--help")))
+    }
+
+    @Test
+    fun toleranceValuesMustBeNumbers() {
+        val path = File(Fixtures.tempDir(), "twinshot.toml")
+        path.writeText("[tolerance]\nsize = \"3\"\n")
+        assertFailsWith<IllegalArgumentException> { Tolerance.load(path) }
+        path.writeText("[tolerance]\nsize = true\n")
+        assertFailsWith<IllegalArgumentException> { Tolerance.load(path) }
+    }
+
+    @Test
+    fun manyScreensAreComparedOneAtATime() {
+        // Each full-size screen needs about 230 MB while it is compared; holding them all ran out of memory at 14.
+        val dir = Fixtures.tempDir()
+        for (side in listOf("a", "b")) for (i in 1..20) {
+            Fixtures.copy(if (side == "a") Fixtures.base("001") else Fixtures.target("001"), File(dir, side), "screen-%02d".format(i))
+        }
+        val runtime = Runtime.getRuntime()
+        var peak = 0L
+        val watcher = Thread {
+            while (!Thread.currentThread().isInterrupted) {
+                peak = maxOf(peak, runtime.totalMemory() - runtime.freeMemory())
+                try { Thread.sleep(5) } catch (e: InterruptedException) { break }
+            }
+        }.apply { isDaemon = true; start() }
+        assertEquals(0, runCli(listOf("compare", File(dir, "a").path, File(dir, "b").path, "--out", File(dir, "out").path)))
+        watcher.interrupt()
+        assertEquals(20, File(dir, "out").list()!!.count { it.endsWith(".png") })
+        assertTrue(peak < runtime.maxMemory(), "peak $peak")
+    }
+}

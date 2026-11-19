@@ -1,0 +1,55 @@
+{
+ "test": "tests/test_compare.py::test_taller_shape_is_reported_as_spacing",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "spacing",
+   "label": "spacing at y=27",
+   "message": "the target has 6.0 dp less vertical space at y=27",
+   "base": [
+    0,
+    26.7,
+    200,
+    1
+   ],
+   "target": [
+    0,
+    26.33,
+    200,
+    0.33
+   ],
+   "shift": -6.0
+  },
+  {
+   "check": "spacing",
+   "label": "spacing at y=102",
+   "message": "the target has 6.0 dp more vertical space at y=102",
+   "base": [
+    0,
+    102.3,
+    200,
+    1
+   ],
+   "target": [
+    0,
+    96.0,
+    200,
+    2.33
+   ],
+   "shift": 6.0
+  }
+ ],
+ "notes": []
+}

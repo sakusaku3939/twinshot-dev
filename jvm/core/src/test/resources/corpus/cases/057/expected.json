@@ -1,0 +1,20 @@
+{
+ "test": "tests/test_compare.py::test_text_that_does_not_stand_out_is_noted",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": true,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [],
+ "notes": [
+  "text at (15, 113) 45x16: no glyphs stand out from the background by ΔE 20 on either side; drawn style not checked (wording checked)"
+ ]
+}

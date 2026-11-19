@@ -1,0 +1,44 @@
+{
+ "schema": "twinshot/capture@4",
+ "platform": "ios",
+ "scale": 3.0,
+ "size": [
+  200.0,
+  320.0
+ ],
+ "screenshot": "../../../../images/f17b070da188442f8063.png",
+ "elements": [
+  {
+   "kind": "text",
+   "frame": [
+    16.0,
+    114.0,
+    42.33,
+    14.0
+   ],
+   "text": "Hello"
+  },
+  {
+   "kind": "switch",
+   "frame": [
+    140.0,
+    168.0,
+    44.0,
+    24.0
+   ]
+  }
+ ],
+ "components": [
+  {
+   "name": "IOSCard",
+   "source": "",
+   "frame": [
+    16,
+    16,
+    168,
+    80
+   ],
+   "path": []
+  }
+ ]
+}

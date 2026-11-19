@@ -1,0 +1,39 @@
+{
+ "test": "tests/test_compare.py::test_thin_divider_is_reported",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "pixels",
+   "label": "area at (0, 240) 200x1",
+   "message": "area at (0, 240) 200x1 differs over 267 dp² (#000000 → #F4F5FA)",
+   "base": [
+    0.0,
+    240.0,
+    200.0,
+    1.33
+   ],
+   "target": [
+    0.0,
+    240.0,
+    200.0,
+    1.33
+   ],
+   "area": 266.7,
+   "base_color": "#000000",
+   "target_color": "#F4F5FA"
+  }
+ ],
+ "notes": []
+}

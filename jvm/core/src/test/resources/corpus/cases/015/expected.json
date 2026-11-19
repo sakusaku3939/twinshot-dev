@@ -1,0 +1,37 @@
+{
+ "test": "tests/test_compare.py::test_whole_content_shift_is_reported_once",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "spacing",
+   "label": "spacing at y=0",
+   "message": "the target has 8.0 dp more vertical space at y=0",
+   "base": [
+    0,
+    0.3,
+    200,
+    1
+   ],
+   "target": [
+    0,
+    0.0,
+    200,
+    2.33
+   ],
+   "shift": 8.0
+  }
+ ],
+ "notes": []
+}

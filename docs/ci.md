@@ -10,7 +10,7 @@ twinshot は、比較と結果の保存を GitHub Actions の action として�
 
 action は次のことをします。
 
-- twinshot をインストールし、`twinshot compare --html` を実行する
+- twinshot をビルドし（JDK 17 を用意して `jvm/` の Gradle でビルドします）、`twinshot compare --html` を実行する
 - 結果の文章を、ジョブの概要（Summary）に表示する
 - `report.html`、`report.json`、画面ごとの PNG を成果物（既定の名前は `twinshot-report`）として保存する。結果は、成果物を取り出して `report.html` を開くと見られます
 - 未承認の指摘があるか画面が欠けていればジョブを失敗させる。保存は失敗したときも行う
