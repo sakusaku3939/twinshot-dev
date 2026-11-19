@@ -19,7 +19,7 @@ object Py {
     }
 
     /** `round(x)` to an int. */
-    fun roundInt(x: Double): Long = Math.rint(x).toLong()
+    fun roundInt(x: Double): Long = kotlin.math.round(x).toLong()
 
     /** `f"{x:.{digits}f}"`, with `+` when [plus]. */
     fun fixed(x: Double, digits: Int, plus: Boolean = false): String {

@@ -1,18 +1,25 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package dev.twinshot
 
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.double
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.io.IOException
 
-/**
+/*
  * Platform-neutral capture format.
  *
  * A capture is a directory holding `capture.json` and the screenshot it
@@ -23,137 +30,137 @@ import java.io.File
  */
 const val SCHEMA = "twinshot/capture@4"
 
-/** Controls whose look belongs to the platform. Only their position is compared. */
-val NATIVE_KINDS = listOf("switch", "checkbox", "radio", "slider", "progress", "picker", "textfield")
-val KINDS = listOf("text") + NATIVE_KINDS
+/** What an element is. Platform controls look like their platform: only their position is compared. */
+enum class Kind(val id: String, val native: Boolean) {
+    TEXT("text", false),
+    SWITCH("switch", true),
+    CHECKBOX("checkbox", true),
+    RADIO("radio", true),
+    SLIDER("slider", true),
+    PROGRESS("progress", true),
+    PICKER("picker", true),
+    TEXTFIELD("textfield", true),
+    ;
 
+    companion object {
+        fun of(id: String): Kind = entries.firstOrNull { it.id == id }
+            ?: throw IllegalArgumentException("unknown element kind ${Py.repr(id)}, expected one of ${Py.reprTuple(entries.map { it.id })}")
+    }
+}
+
+/** A rectangle in dp/pt; written as `[x, y, w, h]` rounded to 2 decimals. */
+@Serializable(with = RectAsList::class)
 data class Rect(val x: Double, val y: Double, val w: Double, val h: Double) {
-    fun toList(): List<Double> = listOf(Py.round(x, 2), Py.round(y, 2), Py.round(w, 2), Py.round(h, 2))
-    val center: Pair<Double, Double> get() = Pair(x + w / 2, y + h / 2)
+    val centerX: Double get() = x + w / 2
+    val centerY: Double get() = y + h / 2
+    fun rounded(): List<Double> = listOf(Py.round(x, 2), Py.round(y, 2), Py.round(w, 2), Py.round(h, 2))
+    fun contains(px: Double, py: Double) = x <= px && px < x + w && y <= py && py < y + h
+}
 
-    companion object {
-        fun fromJson(values: JsonElement): Rect {
-            val v = values.jsonArray.map { it.jsonPrimitive.double }
-            require(v.size == 4) { "a frame needs 4 numbers" }
-            return Rect(v[0], v[1], v[2], v[3])
-        }
+object RectAsList : KSerializer<Rect> {
+    private val list = ListSerializer(Double.serializer())
+    override val descriptor: SerialDescriptor = SerialDescriptor("dev.twinshot.Rect", list.descriptor)
+    override fun serialize(encoder: Encoder, value: Rect) = encoder.encodeSerializableValue(list, value.rounded())
+    override fun deserialize(decoder: Decoder): Rect {
+        val v = decoder.decodeSerializableValue(list)
+        if (v.size != 4) throw SerializationException("a frame needs 4 numbers, got ${v.size}")
+        return Rect(v[0], v[1], v[2], v[3])
     }
 }
 
-class Element(val kind: String, val frame: Rect, val text: String? = null) {
-    fun toJson(): JsonObject = JsonObject(
-        buildMap {
-            put("kind", JsonPrimitive(kind))
-            put("frame", jsonList(frame.toList()))
-            if (text != null) put("text", JsonPrimitive(text))
-        },
-    )
-
-    companion object {
-        fun fromJson(data: JsonObject): Element {
-            val kind = data.getValue("kind").jsonPrimitive.content
-            if (kind !in KINDS) throw IllegalArgumentException("unknown element kind ${Py.repr(kind)}, expected one of ${Py.reprTuple(KINDS)}")
-            val textValue = data["text"]
-            val text = if (textValue is JsonPrimitive && textValue.isString) textValue.content else null
-            if (kind == "text" && text == null) throw IllegalArgumentException("text elements must include a string")
-            return Element(kind, Rect.fromJson(data.getValue("frame")), text)
-        }
-    }
-}
+data class Element(val kind: Kind, val frame: Rect, val text: String? = null)
 
 /** A composable or view called from the app's code, for naming findings. */
+@Serializable
 data class Component(val name: String, val source: String, val frame: Rect, val path: List<String> = emptyList()) {
-    fun toJson(): JsonObject = JsonObject(
-        mapOf(
-            "name" to JsonPrimitive(name),
-            "source" to JsonPrimitive(source),
-            "frame" to jsonList(frame.toList()),
-            "path" to JsonArray(path.map { JsonPrimitive(it) }),
-        ),
-    )
-
     fun describe(): String {
         val inside = if (path.isNotEmpty()) " in ${path.takeLast(2).joinToString(" > ")}" else ""
         val src = if (source.isNotEmpty()) " ($source)" else ""
         return "$name$src$inside"
     }
-
-    companion object {
-        fun fromJson(data: JsonObject) = Component(
-            data.getValue("name").jsonPrimitive.content,
-            data.getValue("source").jsonPrimitive.content,
-            Rect.fromJson(data.getValue("frame")),
-            data["path"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList(),
-        )
-    }
 }
 
-class Capture(
+data class Size(val width: Double, val height: Double)
+
+data class Capture(
     val name: String,
     val platform: String,
     val scale: Double,
-    val size: Pair<Double, Double>,
+    val size: Size,
     val screenshot: File,
-    val elements: MutableList<Element> = mutableListOf(),
+    val elements: List<Element> = emptyList(),
     val components: List<Component> = emptyList(),
 ) {
-    fun withComponents(components: List<Component>) = Capture(name, platform, scale, size, screenshot, elements, components)
-
     fun save(directory: File): File {
         directory.mkdirs()
-        val data = buildMap<String, JsonElement> {
-            put("schema", JsonPrimitive(SCHEMA))
-            put("platform", JsonPrimitive(platform))
-            put("scale", JsonPrimitive(scale))
-            put("size", jsonList(listOf(this@Capture.size.first, this@Capture.size.second)))
-            put("screenshot", JsonPrimitive(screenshot.name))
-            put("elements", JsonArray(elements.map { it.toJson() }))
-            if (components.isNotEmpty()) put("components", JsonArray(components.map { it.toJson() }))
-        }
-        val out = File(directory, "capture.json")
-        out.writeText(PRETTY.encodeToString(JsonElement.serializer(), JsonObject(data)) + "\n")
-        return out
+        val data = CaptureJson(
+            SCHEMA, platform, scale, listOf(size.width, size.height), screenshot.name,
+            elements.map { ElementJson(it.kind.id, it.frame, it.text) }, components,
+        )
+        return File(directory, "capture.json").apply { writeText(PRETTY.encodeToString(CaptureJson.serializer(), data) + "\n") }
     }
 
     companion object {
         fun load(path: File): Capture {
             val jsonPath = if (path.isDirectory) File(path, "capture.json") else path
-            val data = Json.parseToJsonElement(jsonPath.readText()).jsonObject
-            val schema = data["schema"]
-            val schemaText = (schema as? JsonPrimitive)?.takeIf { it.isString }?.content
-            if (schemaText != SCHEMA) {
-                val shown = if (schemaText != null) Py.repr(schemaText) else if (schema == null || schema is JsonNull) "None" else schema.toString()
+            val dir = jsonPath.absoluteFile.parentFile
+            val tree = try {
+                Json.parseToJsonElement(jsonPath.readText()).jsonObject
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("$jsonPath: not a JSON object (${e.message})")
+            }
+            val schema = tree["schema"]
+            if ((schema as? JsonPrimitive)?.takeIf { it.isString }?.content != SCHEMA) {
+                val shown = (schema as? JsonPrimitive)?.let { if (it.isString) Py.repr(it.content) else it.content } ?: "None"
                 throw IllegalArgumentException("$jsonPath: unsupported schema $shown, expected ${Py.repr(SCHEMA)}")
             }
-            val size = data.getValue("size").jsonArray.map { it.jsonPrimitive.double }
-            return Capture(
-                name = jsonPath.absoluteFile.parentFile.name,
-                platform = data.getValue("platform").jsonPrimitive.content,
-                scale = data.getValue("scale").jsonPrimitive.double,
-                size = Pair(size[0], size[1]),
-                screenshot = File(jsonPath.absoluteFile.parentFile, data.getValue("screenshot").jsonPrimitive.content),
-                elements = (data["elements"]?.jsonArray ?: JsonArray(emptyList())).map { Element.fromJson(it.jsonObject) }.toMutableList(),
-                components = (data["components"]?.jsonArray ?: JsonArray(emptyList())).map { Component.fromJson(it.jsonObject) },
-            )
+            val data = try {
+                LENIENT.decodeFromJsonElement(CaptureJson.serializer(), tree)
+            } catch (e: SerializationException) {
+                throw IllegalArgumentException("$jsonPath: ${e.message?.lineSequence()?.first()}")
+            }
+            if (data.size.size != 2) throw IllegalArgumentException("$jsonPath: size needs 2 numbers")
+            val elements = data.elements.map { e ->
+                val kind = Kind.of(e.kind)
+                if (kind == Kind.TEXT && e.text == null) throw IllegalArgumentException("text elements must include a string")
+                Element(kind, e.frame, e.text)
+            }
+            return Capture(dir.name, data.platform, data.scale, Size(data.size[0], data.size[1]), File(dir, data.screenshot), elements, data.components)
         }
     }
 }
 
+@Serializable
+private data class ElementJson(val kind: String, val frame: Rect, val text: String? = null)
+
+@Serializable
+private data class CaptureJson(
+    val schema: String,
+    val platform: String,
+    val scale: Double,
+    val size: List<Double>,
+    val screenshot: String,
+    val elements: List<ElementJson> = emptyList(),
+    @SerialName("components") val components: List<Component> = emptyList(),
+)
+
 /** Captures under [path]: the directory itself, or one per subdirectory (sorted by name). */
-fun loadScreens(path: File): LinkedHashMap<String, Capture> {
+fun loadScreens(path: File): Map<String, Capture> {
     if (File(path, "capture.json").exists() || path.name.endsWith(".json")) {
         val capture = Capture.load(path)
-        return linkedMapOf(capture.name to capture)
+        return mapOf(capture.name to capture)
     }
-    if (!path.isDirectory) throw java.io.FileNotFoundException("$path: no such directory")
-    val screens = LinkedHashMap<String, Capture>()
-    for (d in path.listFiles()!!.sortedBy { it.name }) {
-        if (File(d, "capture.json").exists()) screens[d.name] = Capture.load(d)
-    }
+    val children = path.listFiles() ?: throw IOException("$path: no such directory")
+    val screens = children.sortedBy { it.name }.filter { File(it, "capture.json").exists() }.associate { it.name to Capture.load(it) }
     if (screens.isEmpty()) throw IllegalArgumentException("$path: no capture.json found")
     return screens
 }
 
-internal val PRETTY = Json { prettyPrint = true; prettyPrintIndent = "  " }
+/** JSON as the reports write it: 2-space indent, absent values left out. */
+internal val PRETTY = Json {
+    prettyPrint = true
+    prettyPrintIndent = "  "
+    explicitNulls = false
+}
 
-internal fun jsonList(values: List<Double>) = JsonArray(values.map { JsonPrimitive(it) })
+private val LENIENT = Json { ignoreUnknownKeys = true }

@@ -17,8 +17,8 @@ class Mask(val height: Int, val width: Int, val data: BooleanArray = BooleanArra
         for (y in max(y0, 0) until min(y1, height)) for (x in max(x0, 0) until min(x1, width)) data[y * width + x] = v
     }
 
-    /** Bounds of the set pixels as (y0, x0, y1, x1), end exclusive; null when empty. */
-    fun bounds(): IntArray? {
+    /** Bounds of the set pixels; null when empty. */
+    fun bounds(): Box? {
         var y0 = Int.MAX_VALUE; var x0 = Int.MAX_VALUE; var y1 = -1; var x1 = -1
         for (y in 0 until height) for (x in 0 until width) if (data[y * width + x]) {
             if (y < y0) y0 = y
@@ -26,16 +26,22 @@ class Mask(val height: Int, val width: Int, val data: BooleanArray = BooleanArra
             if (y > y1) y1 = y
             if (x > x1) x1 = x
         }
-        return if (y1 < 0) null else intArrayOf(y0, x0, y1 + 1, x1 + 1)
+        return if (y1 < 0) null else Box(y0, x0, y1 + 1, x1 + 1)
     }
+}
+
+/** A pixel rectangle, ends exclusive. */
+data class Box(val y0: Int, val x0: Int, val y1: Int, val x1: Int) {
+    val height get() = y1 - y0
+    val width get() = x1 - x0
 }
 
 /** Labels from [label8], 0 for background, 1..count for components. */
 class Labels(val height: Int, val width: Int, val data: IntArray, val count: Int) {
     operator fun get(y: Int, x: Int) = data[y * width + x]
 
-    /** `scipy.ndimage.find_objects`: bounds (y0, x0, y1, x1) per label, end exclusive. */
-    fun objects(): Array<IntArray> {
+    /** `scipy.ndimage.find_objects`: the bounds of each label, in label order. */
+    fun objects(): List<Box> {
         val out = Array(count) { intArrayOf(Int.MAX_VALUE, Int.MAX_VALUE, -1, -1) }
         for (y in 0 until height) for (x in 0 until width) {
             val l = data[y * width + x]
@@ -46,7 +52,7 @@ class Labels(val height: Int, val width: Int, val data: IntArray, val count: Int
             if (y + 1 > o[2]) o[2] = y + 1
             if (x + 1 > o[3]) o[3] = x + 1
         }
-        return out
+        return out.map { Box(it[0], it[1], it[2], it[3]) }
     }
 
     /** Pixel count per label (index 0 is label 1). */

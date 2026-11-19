@@ -41,15 +41,9 @@ class CorpusTest {
             val base = loadScreens(File(case, "base")).values.single()
             val target = loadScreens(File(case, "target")).values.single()
             val result = compare(base, target, tol)
-            val actual = JsonObject(
-                linkedMapOf(
-                    "passed" to JsonPrimitive(result.passed),
-                    "coverage" to JsonObject(result.coverage().mapValues { JsonPrimitive(it.value) }),
-                    "findings" to JsonArray(result.findings.map { it.toJson() }),
-                    "notes" to JsonArray(result.notes.map { JsonPrimitive(it) }),
-                ),
-            )
-            val wanted = JsonObject(expected.filterKeys { it in actual.keys })
+            val compared = listOf("passed", "coverage", "findings", "notes")
+            val actual = JsonObject(PRETTY.encodeToJsonElement(ScreenReport.serializer(), ScreenReport.of(result)).jsonObject.filterKeys { it in compared })
+            val wanted = JsonObject(expected.filterKeys { it in compared })
             val problems = differences(wanted, actual, "")
             if (problems.isNotEmpty()) failures += "${case.name} (${expected["test"]?.jsonPrimitive?.content}):\n  " + problems.take(6).joinToString("\n  ")
         }

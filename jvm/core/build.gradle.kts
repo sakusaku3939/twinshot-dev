@@ -1,10 +1,8 @@
 plugins {
     kotlin("jvm")
+    kotlin("plugin.serialization")
     application
 }
-
-group = "dev.twinshot"
-version = "0.1.0"
 
 kotlin { jvmToolchain(17) }
 
@@ -18,6 +16,12 @@ application {
     applicationName = "twinshot"
     mainClass.set("dev.twinshot.CliKt")
     applicationDefaultJvmArgs = listOf("-Xmx4g", "-Djava.awt.headless=true")
+}
+
+tasks.processResources {
+    val version = project.version.toString()
+    inputs.property("version", version)
+    filesMatching("**/version.properties") { expand("version" to version) }
 }
 
 tasks.test {

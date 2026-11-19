@@ -3,9 +3,6 @@ plugins {
     kotlin("jvm")
 }
 
-group = "dev.twinshot"
-version = "0.1.0"
-
 kotlin { jvmToolchain(17) }
 
 gradlePlugin {
@@ -15,4 +12,10 @@ gradlePlugin {
             implementationClass = "dev.twinshot.gradle.TwinshotPlugin"
         }
     }
+}
+
+tasks.processResources {
+    val version = project.version.toString()
+    inputs.property("version", version)
+    filesMatching("**/version.properties") { expand("version" to version) }
 }

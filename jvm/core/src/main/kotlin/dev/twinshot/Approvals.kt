@@ -1,15 +1,10 @@
 package dev.twinshot
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.double
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.security.MessageDigest
 import javax.imageio.ImageIO
@@ -19,6 +14,19 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
+/** A recorded, intended difference (one entry of `approvals.json`). */
+@Serializable
+data class Approval(
+    val screen: String,
+    val check: String,
+    val label: String,
+    val base: List<Double>?,
+    val target: List<Double>?,
+    val reason: String,
+    @SerialName("base_crop") val baseCrop: String?,
+    @SerialName("target_crop") val targetCrop: String?,
+)
+
 /**
  * Approved differences, kept in the repository and reviewed in pull requests.
  *
@@ -26,63 +34,70 @@ import kotlin.math.min
  * and crops of both renderings at the time of approval. It applies only while
  * both crops still render the same, so an approval never hides a later change
  * in the same area: when either side changes, the finding is reported again.
+ *
+ * Screens are handled one at a time ([apply], [approve]); [stale] and [save]
+ * conclude the run.
  */
-object Approvals {
-    const val FILE = "approvals.json"
-    /** Logical pixels of context around a finding's region in the crops. */
-    const val MARGIN = 2
+class Approvals(private val directory: File, private val tol: Tolerance) {
+    private val approvals: MutableList<Approval> = load(directory).toMutableList()
+    private val used = HashSet<Int>()
+    private val crops = HashMap<String, Rgb>()
 
-    data class Approval(
-        val screen: String,
-        val check: String,
-        val label: String,
-        val base: List<Double>?,
-        val target: List<Double>?,
-        val reason: String,
-        val baseCrop: String?,
-        val targetCrop: String?,
-    ) {
-        fun toJson() = JsonObject(
-            linkedMapOf(
-                "screen" to JsonPrimitive(screen), "check" to JsonPrimitive(check), "label" to JsonPrimitive(label),
-                "base" to (base?.let { jsonList(it) } ?: JsonNull), "target" to (target?.let { jsonList(it) } ?: JsonNull),
-                "reason" to JsonPrimitive(reason),
-                "base_crop" to (baseCrop?.let { JsonPrimitive(it) } ?: JsonNull), "target_crop" to (targetCrop?.let { JsonPrimitive(it) } ?: JsonNull),
-            ),
-        )
-
-        companion object {
-            fun fromJson(o: JsonObject): Approval {
-                fun str(k: String) = o[k]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content
-                fun list(k: String) = o[k]?.takeIf { it !is JsonNull }?.jsonArray?.map { it.jsonPrimitive.double }
-                return Approval(str("screen")!!, str("check")!!, str("label")!!, list("base"), list("target"), str("reason")!!, str("base_crop"), str("target_crop"))
-            }
+    /** Marks the findings of [result] that a still-valid approval covers. */
+    fun apply(result: Result) {
+        val base = logicalRgb(result.base)
+        val target = logicalRgb(result.target)
+        for (finding in result.findings) {
+            val index = approvals.indices.firstOrNull { i ->
+                val a = approvals[i]
+                a.screen == result.name && a.check == finding.check.id && a.label == finding.label &&
+                    near(a.base, finding.base) && near(a.target, finding.target) &&
+                    same(read(a.baseCrop), crop(base, finding.base)) && same(read(a.targetCrop), crop(target, finding.target))
+            } ?: continue
+            finding.approved = true
+            used.add(index)
         }
     }
 
-    fun load(directory: File): List<Approval> {
-        val path = File(directory, FILE)
-        if (!path.exists()) return emptyList()
-        return Json.parseToJsonElement(path.readText()).jsonArray.map { Approval.fromJson(it.jsonObject) }
+    /** Records every open finding of [result] accepted by [select]; returns them. */
+    fun approve(result: Result, reason: String, select: (Finding) -> Boolean): List<Finding> {
+        File(directory, "crops").mkdirs()
+        val base = logicalRgb(result.base)
+        val target = logicalRgb(result.target)
+        val added = result.openFindings.filter(select)
+        for (finding in added) {
+            approvals.add(
+                Approval(
+                    result.name, finding.check.id, finding.label, finding.base?.rounded(), finding.target?.rounded(), reason,
+                    saveCrop(crop(base, finding.base)), saveCrop(crop(target, finding.target)),
+                ),
+            )
+        }
+        return added
     }
 
-    fun save(directory: File, approvals: List<Approval>) {
+    /** Approvals that no finding used in this run. */
+    fun stale(): List<Approval> = approvals.filterIndexed { i, _ -> i !in used }
+
+    fun save() {
         directory.mkdirs()
-        File(directory, FILE).writeText(PRETTY.encodeToString(JsonElement.serializer(), JsonArray(approvals.map { it.toJson() })) + "\n")
+        File(directory, FILE).writeText(FILE_JSON.encodeToString(ListSerializer(Approval.serializer()), approvals) + "\n")
     }
 
-    private fun crop(rgb: Rgb, rect: Rect?): Rgb? {
-        if (rect == null) return null
-        val x0 = max(floor(rect.x).toInt() - MARGIN, 0)
-        val y0 = max(floor(rect.y).toInt() - MARGIN, 0)
-        val x1 = min(ceil(rect.x + rect.w).toInt() + MARGIN, rgb.width)
-        val y1 = min(ceil(rect.y + rect.h).toInt() + MARGIN, rgb.height)
-        return rgb.crop(y0, max(y1, y0), x0, max(x1, x0))
+    private fun saveCrop(crop: Rgb?): String? {
+        if (crop == null) return null
+        // Same name as the reference implementation: sha256 of the pixels and the array shape.
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(crop.data)
+        digest.update("(${crop.height}, ${crop.width}, 3)".toByteArray())
+        val name = "crops/" + digest.digest().joinToString("") { "%02x".format(it) }.take(16) + ".png"
+        ImageIO.write(crop.toImage(), "png", File(directory, name))
+        return name
     }
 
-    private fun logicalRgb(side: Side) = boxResize(side.rgb, side.width, side.height)
+    private fun read(name: String?): Rgb? = name?.let { crops.getOrPut(it) { Rgb.read(File(directory, it)) } }
 
-    private fun same(a: Rgb?, b: Rgb?, tol: Tolerance): Boolean {
+    private fun same(a: Rgb?, b: Rgb?): Boolean {
         if (a == null || b == null) return a == null && b == null
         if (a.height != b.height || a.width != b.width) return false
         val labA = rgbToLab(a)
@@ -90,72 +105,41 @@ object Approvals {
         val ab = outsideRange(labA, labB, 1)
         val ba = outsideRange(labB, labA, 1)
         val outside = Mask(a.height, a.width, BooleanArray(ab.size) { max(ab[it], ba[it]) > tol.colorDeltaE })
-        return clusters(outside).none { it.first >= tol.minClusterArea }
+        return clusters(outside).none { it.area >= tol.minClusterArea }
     }
 
-    private fun near(a: List<Double>?, b: Rect?, tol: Tolerance): Boolean {
+    private fun near(a: List<Double>?, b: Rect?): Boolean {
         if (a == null || b == null) return a == null && b == null
-        return a.zip(b.toList()).all { (x, y) -> abs(x - y) <= tol.size }
+        return a.zip(b.rounded()).all { (x, y) -> abs(x - y) <= tol.size }
     }
 
-    private fun read(directory: File, name: String?): Rgb? = name?.let { Rgb.read(File(directory, it)) }
+    companion object {
+        const val FILE = "approvals.json"
+        /** Logical pixels of context around a finding's region in the crops. */
+        const val MARGIN = 2
 
-    /** Mark findings covered by a still-valid approval; return unused approvals. */
-    fun apply(directory: File, results: List<Result>, tol: Tolerance): List<Approval> {
-        val approvals = load(directory)
-        val used = HashSet<Int>()
-        for (result in results) {
-            val base = logicalRgb(result.base)
-            val target = logicalRgb(result.target)
-            for (finding in result.findings) {
-                for ((index, approval) in approvals.withIndex()) {
-                    if (approval.screen != result.name || approval.check != finding.check || approval.label != finding.label) continue
-                    if (!(near(approval.base, finding.base, tol) && near(approval.target, finding.target, tol))) continue
-                    if (!same(read(directory, approval.baseCrop), crop(base, finding.base), tol)) continue
-                    if (!same(read(directory, approval.targetCrop), crop(target, finding.target), tol)) continue
-                    finding.approved = true
-                    used.add(index)
-                    break
-                }
+        /** `approvals.json` keeps absent crops and regions as explicit nulls. */
+        private val FILE_JSON = Json(PRETTY) { explicitNulls = true }
+
+        fun load(directory: File): List<Approval> {
+            val path = File(directory, FILE)
+            if (!path.exists()) return emptyList()
+            return try {
+                FILE_JSON.decodeFromString(ListSerializer(Approval.serializer()), path.readText())
+            } catch (e: SerializationException) {
+                throw IllegalArgumentException("$path: ${e.message?.lineSequence()?.first()}")
             }
         }
-        return approvals.filterIndexed { i, _ -> i !in used }
-    }
 
-    /** Record every open finding accepted by [select]. */
-    fun approve(directory: File, results: List<Result>, reason: String, select: (String, Finding) -> Boolean): List<Pair<String, Finding>> {
-        File(directory, "crops").mkdirs()
-        val approvals = load(directory).toMutableList()
-        val added = mutableListOf<Pair<String, Finding>>()
-        for (result in results) {
-            val crops = mapOf("base" to logicalRgb(result.base), "target" to logicalRgb(result.target))
-            for (finding in result.openFindings) {
-                if (!select(result.name, finding)) continue
-                val names = HashMap<String, String?>()
-                for ((side, rect) in listOf("base" to finding.base, "target" to finding.target)) {
-                    val c = crop(crops.getValue(side), rect)
-                    if (c == null) {
-                        names[side] = null
-                        continue
-                    }
-                    // Same name as the reference implementation: sha256 of the pixels and the array shape.
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    digest.update(c.data)
-                    digest.update("(${c.height}, ${c.width}, 3)".toByteArray())
-                    val name = "crops/" + digest.digest().joinToString("") { "%02x".format(it) }.take(16) + ".png"
-                    names[side] = name
-                    ImageIO.write(c.toImage(), "png", File(directory, name))
-                }
-                approvals.add(
-                    Approval(
-                        result.name, finding.check, finding.label, finding.base?.toList(), finding.target?.toList(), reason,
-                        names["base"], names["target"],
-                    ),
-                )
-                added.add(result.name to finding)
-            }
+        private fun logicalRgb(side: Side) = boxResize(side.rgb, side.width, side.height)
+
+        private fun crop(rgb: Rgb, rect: Rect?): Rgb? {
+            if (rect == null) return null
+            val x0 = max(floor(rect.x).toInt() - MARGIN, 0)
+            val y0 = max(floor(rect.y).toInt() - MARGIN, 0)
+            val x1 = min(ceil(rect.x + rect.w).toInt() + MARGIN, rgb.width)
+            val y1 = min(ceil(rect.y + rect.h).toInt() + MARGIN, rgb.height)
+            return rgb.crop(y0, max(y1, y0), x0, max(x1, x0))
         }
-        save(directory, approvals)
-        return added
     }
 }

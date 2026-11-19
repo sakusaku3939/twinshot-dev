@@ -118,7 +118,13 @@ private fun clip8(v: Long): Int {
     return if (s < 0) 0 else if (s > 255) 255 else s
 }
 
-private fun boxCoefficients(inSize: Int, outSize: Int): Pair<IntArray, Array<IntArray>> {
+/** Where each output pixel starts in the input, and its fixed-point weights. */
+private class Coefficients(val starts: IntArray, val weights: Array<IntArray>) {
+    operator fun component1() = starts
+    operator fun component2() = weights
+}
+
+private fun boxCoefficients(inSize: Int, outSize: Int): Coefficients {
     val scale = inSize.toDouble() / outSize
     val filterScale = max(scale, 1.0)
     val support = 0.5 * filterScale
@@ -146,7 +152,7 @@ private fun boxCoefficients(inSize: Int, outSize: Int): Pair<IntArray, Array<Int
         }
         starts[xx] = xmin
     }
-    return starts to ks
+    return Coefficients(starts, ks)
 }
 
 /**
@@ -157,10 +163,13 @@ private fun boxCoefficients(inSize: Int, outSize: Int): Pair<IntArray, Array<Int
  * tolerance a dp/pt value. Text colors are measured on the full-resolution
  * image, where glyph strokes still contain solid pixels.
  */
-fun loadScreenshot(file: File, size: Pair<Double, Double>): Pair<Rgb, Lab> {
+/** A screenshot at full resolution and at 1px per dp/pt. */
+data class Screenshot(val rgb: Rgb, val logical: Lab)
+
+fun loadScreenshot(file: File, size: Size): Screenshot {
     val rgb = Rgb.read(file)
-    val logical = boxResize(rgb, Py.roundInt(size.first).toInt(), Py.roundInt(size.second).toInt())
-    return rgb to rgbToLab(logical)
+    val logical = boxResize(rgb, Py.roundInt(size.width).toInt(), Py.roundInt(size.height).toInt())
+    return Screenshot(rgb, rgbToLab(logical))
 }
 
 /** CIELAB of 8-bit sRGB; each distinct color is converted once. */

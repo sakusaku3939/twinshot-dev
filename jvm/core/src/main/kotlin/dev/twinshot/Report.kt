@@ -1,9 +1,7 @@
 package dev.twinshot
 
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Font
@@ -11,68 +9,87 @@ import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.File
 import java.net.URLEncoder
+import java.util.Properties
 import javax.imageio.ImageIO
+
+/** What the report keeps of one compared screen (the images are written while comparing). */
+@Serializable
+data class ScreenReport(
+    val name: String,
+    val passed: Boolean,
+    val base: String,
+    val target: String,
+    val coverage: Coverage,
+    val findings: List<Finding>,
+    val notes: List<String>,
+) {
+    val openFindings: List<Finding> get() = findings.filter { !it.approved }
+
+    companion object {
+        fun of(r: Result) = ScreenReport(r.name, r.passed, r.base.capture.platform, r.target.capture.platform, r.coverage(), r.findings, r.notes)
+    }
+}
+
+@Serializable
+private data class StaleApproval(val screen: String, val check: String, val label: String)
+
+@Serializable
+private data class ReportJson(
+    val schema: String,
+    val tool: String,
+    val passed: Boolean,
+    val screens: List<ScreenReport>,
+    @SerialName("missing_screens") val missingScreens: List<String>,
+    @SerialName("extra_screens") val extraScreens: List<String>,
+    @SerialName("stale_approvals") val staleApprovals: List<StaleApproval>,
+)
+
+/** The outcome of a run: the compared screens, screens only on one side, and approvals no finding used. */
+data class Run(val screens: List<ScreenReport>, val missing: List<String>, val extra: List<String>, val stale: List<Approval>) {
+    val passed: Boolean get() = screens.all { it.passed } && missing.isEmpty() && extra.isEmpty()
+}
 
 /** Report output: JSON for tools and agents, one annotated PNG per screen for humans, and optionally one HTML page that shows them together. */
 object Report {
     const val SCHEMA = "twinshot/report@2"
-    const val VERSION = "0.1.0"
+    /** The version set in `jvm/gradle.properties`. */
+    val VERSION: String = Properties().apply {
+        Report::class.java.getResourceAsStream("version.properties").use { load(it) }
+    }.getProperty("version")
     private const val PANEL_SCALE = 2
     /** Overlay colors for masked areas: text (blue), platform controls (orange). */
     private val SHADE = mapOf(MASK_TEXT to Color(26, 115, 232, 110), MASK_NATIVE to Color(242, 153, 0, 110))
+    /** Labels are drawn with a bundled font, so the report does not depend on the fonts installed. */
+    private val FONT: Font by lazy {
+        Report::class.java.getResourceAsStream("report-font.ttf").use { Font.createFont(Font.TRUETYPE_FONT, it) }.deriveFont(12f)
+    }
 
-    fun toJson(results: List<Result>, missing: List<String>, extra: List<String>, stale: List<Approvals.Approval>): JsonObject = JsonObject(
-        linkedMapOf(
-            "schema" to JsonPrimitive(SCHEMA),
-            "tool" to JsonPrimitive("twinshot $VERSION"),
-            "passed" to JsonPrimitive(passed(results, missing, extra)),
-            "screens" to JsonArray(
-                results.map { r ->
-                    JsonObject(
-                        linkedMapOf(
-                            "name" to JsonPrimitive(r.name),
-                            "passed" to JsonPrimitive(r.passed),
-                            "base" to JsonPrimitive(r.base.capture.platform),
-                            "target" to JsonPrimitive(r.target.capture.platform),
-                            "coverage" to JsonObject(r.coverage().mapValues { JsonPrimitive(it.value) }),
-                            "findings" to JsonArray(r.findings.map { it.toJson() }),
-                            "notes" to JsonArray(r.notes.map { JsonPrimitive(it) }),
-                        ),
-                    )
-                },
-            ),
-            "missing_screens" to JsonArray(missing.map { JsonPrimitive(it) }),
-            "extra_screens" to JsonArray(extra.map { JsonPrimitive(it) }),
-            "stale_approvals" to JsonArray(
-                stale.map { JsonObject(linkedMapOf("screen" to JsonPrimitive(it.screen), "check" to JsonPrimitive(it.check), "label" to JsonPrimitive(it.label))) },
-            ),
+    fun json(run: Run): String = PRETTY.encodeToString(
+        ReportJson.serializer(),
+        ReportJson(
+            SCHEMA, "twinshot $VERSION", run.passed, run.screens, run.missing, run.extra,
+            run.stale.map { StaleApproval(it.screen, it.check, it.label) },
         ),
     )
 
-    fun passed(results: List<Result>, missing: List<String>, extra: List<String>) = results.all { it.passed } && missing.isEmpty() && extra.isEmpty()
+    private fun coverageText(c: Coverage) =
+        "${Py.percent(c.compared)} pixel-compared (text ${Py.percent(c.text)}, controls ${Py.percent(c.native)})"
 
-    private fun coverageText(r: Result): String {
-        val c = r.coverage()
-        return "${Py.percent(c.getValue("compared"))} pixel-compared (text ${Py.percent(c.getValue("text"))}, controls ${Py.percent(c.getValue("native"))})"
-    }
-
-    private fun counts(r: Result): String {
+    private fun counts(r: ScreenReport): String {
         val approved = r.findings.size - r.openFindings.size
-        return "${r.openFindings.size} finding(s)" + (if (approved != 0) ", $approved approved" else "") + ", " + coverageText(r)
+        return "${r.openFindings.size} finding(s)" + (if (approved != 0) ", $approved approved" else "") + ", " + coverageText(r.coverage)
     }
 
-    fun summary(results: List<Result>, missing: List<String>, extra: List<String>, stale: List<Approvals.Approval>): String {
-        val lines = mutableListOf<String>()
-        for (r in results) {
-            lines.add("${if (r.passed) "PASS" else "FAIL"} ${r.name}: ${counts(r)}")
-            lines += r.openFindings.map { "  [${it.check}] ${it.message}" }
-            lines += r.notes.map { "  note: $it" }
-        }
-        lines += missing.map { "FAIL $it: screen is not in the target" }
-        lines += extra.map { "FAIL $it: screen is only in the target" }
-        lines += stale.map { "note: approval no longer used: ${it.screen} [${it.check}] ${it.label}" }
-        return lines.joinToString("\n")
-    }
+    /** One screen's lines of the text summary. */
+    fun summary(r: ScreenReport): List<String> =
+        listOf("${if (r.passed) "PASS" else "FAIL"} ${r.name}: ${counts(r)}") +
+            r.openFindings.map { "  [${it.check.id}] ${it.message}" } + r.notes.map { "  note: $it" }
+
+    /** The lines after all screens: missing and extra screens, unused approvals. */
+    fun summaryEnd(run: Run): List<String> =
+        run.missing.map { "FAIL $it: screen is not in the target" } +
+            run.extra.map { "FAIL $it: screen is only in the target" } +
+            run.stale.map { "note: approval no longer used: ${it.screen} [${it.check}] ${it.label}" }
 
     private fun scaled(side: Side): BufferedImage {
         val w = side.width * PANEL_SCALE
@@ -122,7 +139,7 @@ object Report {
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
         g.color = Color.WHITE
         g.fillRect(0, 0, width, height)
-        g.font = Font(Font.SANS_SERIF, Font.PLAIN, 12)
+        g.font = FONT
         val titles = listOf("base (${result.base.capture.platform})", "target (${result.target.capture.platform})", "differing pixels")
         val offsets = mutableListOf<Int>()
         var x = 0
@@ -141,7 +158,7 @@ object Report {
                 val x0 = offsets[index] + rect.x * PANEL_SCALE
                 val y0 = header + rect.y * PANEL_SCALE
                 g.drawRect((x0 - 2).toInt(), (y0 - 2).toInt(), (rect.w * PANEL_SCALE + 4).toInt(), (rect.h * PANEL_SCALE + 4).toInt())
-                g.drawString(finding.check, x0.toInt(), (y0 - 4).toInt())
+                g.drawString(finding.check.id, x0.toInt(), (y0 - 4).toInt())
             }
         }
         g.dispose()
@@ -168,15 +185,15 @@ img { max-width: 100%; border: 1px solid #dadce0; margin-top: 8px; }
     /** Python's `urllib.parse.quote` (safe "/"). */
     fun quote(s: String) = URLEncoder.encode(s, Charsets.UTF_8).replace("+", "%20").replace("%2F", "/").replace("*", "%2A").replace("%7E", "~")
 
-    private fun htmlScreen(r: Result): String {
+    private fun htmlScreen(r: ScreenReport): String {
         val status = if (r.passed) "PASS" else "FAIL"
         val parts = mutableListOf(
             "<section id=\"${escape(r.name)}\">",
             "<h2><span class=\"status ${status.lowercase()}\">$status</span> ${escape(r.name)}</h2>",
-            "<p class=\"meta\">${escape(r.base.capture.platform)} → ${escape(r.target.capture.platform)}: ${counts(r)}</p>",
+            "<p class=\"meta\">${escape(r.base)} → ${escape(r.target)}: ${counts(r)}</p>",
         )
         val items = r.findings.map {
-            "<li class=\"${if (it.approved) "approved" else ""}\"><span class=\"check\">[${escape(it.check)}]</span> " +
+            "<li class=\"${if (it.approved) "approved" else ""}\"><span class=\"check\">[${escape(it.check.id)}]</span> " +
                 "${escape(it.message)}${if (it.approved) " (approved)" else ""}</li>"
         } + r.notes.map { "<li class=\"note\">note: ${escape(it)}</li>" }
         if (items.isNotEmpty()) parts.add("<ul>" + items.joinToString("") + "</ul>")
@@ -186,40 +203,32 @@ img { max-width: 100%; border: 1px solid #dadce0; margin-top: 8px; }
     }
 
     /** One page with every screen's findings next to its PNG (same directory). */
-    fun writeHtml(results: List<Result>, missing: List<String>, extra: List<String>, stale: List<Approvals.Approval>, outDir: File): File {
-        val status = if (passed(results, missing, extra)) "PASS" else "FAIL"
-        val failing = results.count { !it.passed } + missing.size + extra.size
+    fun writeHtml(run: Run, outDir: File): File {
+        val status = if (run.passed) "PASS" else "FAIL"
+        val failing = run.screens.count { !it.passed } + run.missing.size + run.extra.size
         val lines = mutableListOf(
             "<!doctype html>",
             "<html lang=\"en\"><head><meta charset=\"utf-8\">",
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
             "<title>twinshot $status</title><style>$HTML_STYLE</style></head><body>",
             "<h1><span class=\"status ${status.lowercase()}\">$status</span> twinshot report</h1>",
-            "<p class=\"meta\">${results.size + missing.size + extra.size} screen(s), $failing failing · twinshot $VERSION</p>",
+            "<p class=\"meta\">${run.screens.size + run.missing.size + run.extra.size} screen(s), $failing failing · twinshot $VERSION</p>",
         )
-        if (results.isNotEmpty()) {
+        if (run.screens.isNotEmpty()) {
             lines.add(
-                "<ul>" + results.joinToString("") {
+                "<ul>" + run.screens.joinToString("") {
                     "<li><a href=\"#${escape(quote(it.name))}\">${escape(it.name)}</a>: ${if (it.passed) "PASS" else "FAIL, ${it.openFindings.size} finding(s)"}</li>"
                 } + "</ul>",
             )
         }
-        val problems = missing.map { "${escape(it)}: screen is not in the target" } +
-            extra.map { "${escape(it)}: screen is only in the target" } +
-            stale.map { "approval no longer used: ${escape(it.screen)} [${escape(it.check)}] ${escape(it.label)}" }
+        val problems = run.missing.map { "${escape(it)}: screen is not in the target" } +
+            run.extra.map { "${escape(it)}: screen is only in the target" } +
+            run.stale.map { "approval no longer used: ${escape(it.screen)} [${escape(it.check)}] ${escape(it.label)}" }
         if (problems.isNotEmpty()) lines.add("<ul>" + problems.joinToString("") { "<li>$it</li>" } + "</ul>")
-        lines += results.map { htmlScreen(it) }
+        lines += run.screens.map { htmlScreen(it) }
         lines.add("</body></html>")
-        val path = File(outDir, "report.html")
-        path.writeText(lines.joinToString("\n") + "\n")
-        return path
+        return File(outDir, "report.html").apply { writeText(lines.joinToString("\n") + "\n") }
     }
 
-    fun write(results: List<Result>, missing: List<String>, extra: List<String>, stale: List<Approvals.Approval>, outDir: File): File {
-        outDir.mkdirs()
-        val json = File(outDir, "report.json")
-        json.writeText(PRETTY.encodeToString(JsonElement.serializer(), toJson(results, missing, extra, stale)) + "\n")
-        for (r in results) writeImage(r, File(outDir, "${r.name}.png"))
-        return json
-    }
+    fun writeJson(run: Run, outDir: File): File = File(outDir, "report.json").apply { writeText(json(run) + "\n") }
 }

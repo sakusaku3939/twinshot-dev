@@ -1,15 +1,18 @@
 package dev.twinshot
 
 import java.io.File
+import java.io.IOException
 import kotlin.system.exitProcess
 
-/**
+/*
  * Command line interface.
  *
  * `twinshot compare` exits 0 when every finding is approved, 1 when open
- * findings remain or screens are missing, and 2 on input errors.
+ * findings remain or screens are missing, and 2 on errors (bad input, or the
+ * tool failing), so that 1 always means the screens differ.
  */
-private const val USAGE = """usage: twinshot [-h] [--version] {compare,approve} ...
+private val USAGE = """
+usage: twinshot [-h] [--version] {compare,approve} ...
 
 Visual parity checker for iOS ⇔ Android UIs.
 
@@ -20,91 +23,111 @@ commands:
       record the current open findings as approved differences
 
 BASE is the reference capture directory, or a directory of them (one per
-screen); TARGET is the capture directory to check, laid out like BASE."""
+screen); TARGET is the capture directory to check, laid out like BASE.
+""".trim()
 
-class UsageError(message: String) : Exception(message)
+private class UsageError(message: String) : Exception(message)
 
-private class Args(argv: List<String>) {
-    val command: String
-    val positional = mutableListOf<String>()
-    val options = HashMap<String, MutableList<String>>()
-    val flags = HashSet<String>()
+private enum class Command(val id: String, val options: Set<String>, val flags: Set<String>, val required: Set<String>) {
+    COMPARE("compare", setOf("--screen", "--config", "--approvals", "--out"), setOf("--html"), emptySet()),
+    APPROVE("approve", setOf("--screen", "--config", "--approvals", "--reason", "--check"), emptySet(), setOf("--approvals", "--reason")),
+}
 
-    init {
-        if (argv.isEmpty()) throw UsageError("the following arguments are required: command")
-        command = argv[0]
-        if (command !in listOf("compare", "approve")) throw UsageError("argument command: invalid choice: ${Py.repr(command)} (choose from compare, approve)")
-        val valued = setOf("--screen", "--config", "--approvals", "--out", "--reason", "--check")
-        val allowed = if (command == "compare") setOf("--screen", "--config", "--approvals", "--out", "--html") else setOf("--screen", "--config", "--approvals", "--reason", "--check")
-        var i = 1
-        while (i < argv.size) {
-            val a = argv[i]
-            if (a.startsWith("--")) {
-                val (name, inline) = if ("=" in a) a.substringBefore("=") to a.substringAfter("=") else a to null
-                if (name !in allowed) throw UsageError("unrecognized arguments: $a")
-                if (name in valued) {
-                    val value = inline ?: argv.getOrNull(++i) ?: throw UsageError("argument $name: expected one argument")
-                    options.getOrPut(name) { mutableListOf() }.add(value)
-                } else {
-                    flags.add(name)
+private class Args(val command: Command, val base: File, val target: File, private val options: Map<String, List<String>>, private val flags: Set<String>) {
+    fun one(name: String): String? = options[name]?.last()
+    fun many(name: String): List<String> = options[name].orEmpty()
+    fun flag(name: String) = name in flags
+
+    companion object {
+        fun parse(argv: List<String>): Args {
+            val name = argv.firstOrNull() ?: throw UsageError("the following arguments are required: command")
+            val command = Command.entries.firstOrNull { it.id == name }
+                ?: throw UsageError("argument command: invalid choice: ${Py.repr(name)} (choose from compare, approve)")
+            val positional = mutableListOf<String>()
+            val options = HashMap<String, MutableList<String>>()
+            val flags = HashSet<String>()
+            var i = 1
+            while (i < argv.size) {
+                val arg = argv[i++]
+                if (!arg.startsWith("--")) {
+                    positional.add(arg)
+                    continue
                 }
-            } else {
-                positional.add(a)
+                val key = arg.substringBefore("=")
+                val inline = if ("=" in arg) arg.substringAfter("=") else null
+                when (key) {
+                    in command.flags -> {
+                        if (inline != null) throw UsageError("argument $key: ignored explicit argument ${Py.repr(inline)}")
+                        flags.add(key)
+                    }
+                    in command.options -> {
+                        val value = inline ?: argv.getOrNull(i++)?.takeUnless { it.startsWith("--") } ?: throw UsageError("argument $key: expected one argument")
+                        options.getOrPut(key) { mutableListOf() }.add(value)
+                    }
+                    else -> throw UsageError("unrecognized arguments: $arg")
+                }
             }
-            i++
-        }
-        if (positional.size < 2) throw UsageError("the following arguments are required: ${listOf("base", "target").drop(positional.size).joinToString(", ")}")
-        if (positional.size > 2) throw UsageError("unrecognized arguments: ${positional.drop(2).joinToString(" ")}")
-        if (command == "approve") {
-            if ("--approvals" !in options) throw UsageError("the following arguments are required: --approvals")
-            if ("--reason" !in options) throw UsageError("the following arguments are required: --reason")
+            if (positional.size < 2) throw UsageError("the following arguments are required: ${listOf("base", "target").drop(positional.size).joinToString(", ")}")
+            if (positional.size > 2) throw UsageError("unrecognized arguments: ${positional.drop(2).joinToString(" ")}")
+            val missing = command.required.filter { it !in options }
+            if (missing.isNotEmpty()) throw UsageError("the following arguments are required: ${missing.joinToString(", ")}")
+            return Args(command, File(positional[0]), File(positional[1]), options, flags)
         }
     }
-
-    fun one(name: String) = options[name]?.last()
-    fun many(name: String) = options[name] ?: emptyList()
 }
 
-private class Run(val results: List<Result>, val missing: List<String>, val extra: List<String>, val tol: Tolerance)
-
-private fun run(args: Args): Run {
-    val tol = Tolerance.load(args.one("--config")?.let { File(it) })
-    val base = loadScreens(File(args.positional[0]))
-    val target = loadScreens(File(args.positional[1]))
+/** Compares the screens one at a time, handing each result to [each] before the next is compared, so only one screen's pixels are held. */
+private fun compareScreens(args: Args, tol: Tolerance, each: (Result) -> ScreenReport): Compared {
+    val base = loadScreens(args.base)
+    val target = loadScreens(args.target)
     val only = args.many("--screen")
     val names = base.keys.filter { only.isEmpty() || it in only }
-    val results = names.filter { it in target }.map { compare(base.getValue(it), target.getValue(it), tol) }
-    val missing = names.filter { it !in target }
-    val extra = target.keys.filter { it !in base && only.isEmpty() }
-    return Run(results, missing, extra, tol)
+    val screens = names.filter { it in target }.map { name -> each(compare(base.getValue(name), target.getValue(name), tol)) }
+    return Compared(screens, names.filter { it !in target }, target.keys.filter { it !in base && only.isEmpty() })
 }
 
+/** The compared screens, and the screens only on one side. */
+private data class Compared(val screens: List<ScreenReport>, val missing: List<String>, val extra: List<String>)
+
 private fun compareCommand(args: Args): Int {
-    val r = run(args)
-    val approvals = args.one("--approvals")?.let { File(it) }
-    val stale = if (approvals != null) Approvals.apply(approvals, r.results, r.tol) else emptyList()
-    val out = File(args.one("--out") ?: "twinshot-out")
-    val json = Report.write(r.results, r.missing, r.extra, stale, out)
-    println(Report.summary(r.results, r.missing, r.extra, stale))
-    println("report: $json")
-    if ("--html" in args.flags) println("html: ${Report.writeHtml(r.results, r.missing, r.extra, stale, out)}")
-    return if (Report.passed(r.results, r.missing, r.extra)) 0 else 1
+    val tol = Tolerance.load(args.one("--config")?.let(::File))
+    val approvals = args.one("--approvals")?.let { Approvals(File(it), tol) }
+    val out = File(args.one("--out") ?: "twinshot-out").apply { mkdirs() }
+    val compared = compareScreens(args, tol) { result ->
+        approvals?.apply(result)
+        Report.writeImage(result, File(out, "${result.name}.png"))
+        ScreenReport.of(result).also { screen -> Report.summary(screen).forEach(::println) }
+    }
+    val run = Run(compared.screens, compared.missing, compared.extra, approvals?.stale().orEmpty())
+    Report.summaryEnd(run).forEach(::println)
+    println("report: ${Report.writeJson(run, out)}")
+    if (args.flag("--html")) println("html: ${Report.writeHtml(run, out)}")
+    return if (run.passed) 0 else 1
 }
 
 private fun approveCommand(args: Args): Int {
-    val r = run(args)
-    val directory = File(args.one("--approvals")!!)
-    Approvals.apply(directory, r.results, r.tol)
+    val tol = Tolerance.load(args.one("--config")?.let(::File))
+    val directory = File(requireNotNull(args.one("--approvals")))
+    val approvals = Approvals(directory, tol)
     val checks = args.many("--check").toSet()
-    val added = Approvals.approve(directory, r.results, args.one("--reason")!!) { _, f -> checks.isEmpty() || f.check in checks }
-    for ((screen, finding) in added) println("approved $screen [${finding.check}] ${finding.message}")
-    println("${added.size} finding(s) approved in ${File(directory, Approvals.FILE)}")
+    val reason = requireNotNull(args.one("--reason"))
+    var count = 0
+    compareScreens(args, tol) { result ->
+        approvals.apply(result)
+        for (finding in approvals.approve(result, reason) { checks.isEmpty() || it.check.id in checks }) {
+            println("approved ${result.name} [${finding.check.id}] ${finding.message}")
+            count++
+        }
+        ScreenReport.of(result)
+    }
+    approvals.save()
+    println("$count finding(s) approved in ${File(directory, Approvals.FILE)}")
     return 0
 }
 
 /** Runs the command line and returns its exit code. */
 fun runCli(argv: List<String>): Int {
-    if (argv.firstOrNull() in listOf("-h", "--help")) {
+    if (argv.any { it == "-h" || it == "--help" }) {
         println(USAGE)
         return 0
     }
@@ -113,17 +136,27 @@ fun runCli(argv: List<String>): Int {
         return 0
     }
     return try {
-        val args = Args(argv)
-        if (args.command == "compare") compareCommand(args) else approveCommand(args)
+        val args = Args.parse(argv)
+        when (args.command) {
+            Command.COMPARE -> compareCommand(args)
+            Command.APPROVE -> approveCommand(args)
+        }
     } catch (e: UsageError) {
         System.err.println(USAGE.lineSequence().first())
         System.err.println("twinshot: error: ${e.message}")
         2
-    } catch (e: java.io.IOException) {
-        System.err.println("twinshot: error: ${e.message}")
-        2
     } catch (e: IllegalArgumentException) {
         System.err.println("twinshot: error: ${e.message}")
+        2
+    } catch (e: IOException) {
+        System.err.println("twinshot: error: ${e.message}")
+        2
+    } catch (e: OutOfMemoryError) {
+        System.err.println("twinshot: error: out of memory comparing one screen; raise the heap (JAVA_OPTS=-Xmx8g)")
+        2
+    } catch (e: Exception) {
+        System.err.println("twinshot: internal error: $e")
+        e.printStackTrace()
         2
     }
 }

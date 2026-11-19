@@ -27,6 +27,12 @@ import kotlin.math.sqrt
  * The arithmetic is single precision with numpy's pairwise summation, as in
  * the reference implementation, so ties in the alignment resolve the same way.
  */
+/** A place where the target's content shifts: y in base dp and the shift in dp. */
+data class Stretch(val y: Double, val shift: Double)
+
+/** Drift built up from small shifts: where it starts, where it is largest (base dp) and how large (dp). */
+data class Drift(val first: Double, val worst: Double, val shift: Double)
+
 object Align {
     /** Largest vertical offset absorbed, in dp/pt. */
     const val BAND = 20
@@ -39,8 +45,13 @@ object Align {
 
     /** For each base row, the index of the matching target row. Masked pixels are ignored when rows are compared. */
     fun alignRows(base: Lab, target: Lab, baseMasked: Mask, targetMasked: Mask, scale: Int): IntArray {
-        val (a, am, width) = narrow(base, baseMasked, scale)
-        val (b, bm, _) = narrow(target, targetMasked, scale)
+        val narrowBase = narrow(base, baseMasked, scale)
+        val narrowTarget = narrow(target, targetMasked, scale)
+        val a = narrowBase.lab
+        val am = narrowBase.masked
+        val b = narrowTarget.lab
+        val bm = narrowTarget.masked
+        val width = narrowBase.width
         val height = base.height
         val band = BAND * scale
         val offsets = IntArray(2 * band + 1) { it - band }
@@ -106,7 +117,9 @@ object Align {
     }
 
     /** Average columns down to 1px per dp/pt (single precision); a column is masked if any part is. */
-    private fun narrow(lab: Lab, masked: Mask, scale: Int): Triple<FloatArray, BooleanArray, Int> {
+    private class Narrow(val lab: FloatArray, val masked: BooleanArray, val width: Int)
+
+    private fun narrow(lab: Lab, masked: Mask, scale: Int): Narrow {
         val height = lab.height
         val width = lab.width / scale
         val out = FloatArray(height * width * 3)
@@ -125,7 +138,7 @@ object Align {
             for (k in 0 until scale) any = any || masked[y, x * scale + k]
             m[y * width + x] = any
         }
-        return Triple(out, m, width)
+        return Narrow(out, m, width)
     }
 
     private fun repeats32(lab: FloatArray, masked: BooleanArray, height: Int, width: Int): BooleanArray {
@@ -169,7 +182,10 @@ object Align {
     }
 
     /** Per-row offset increments (dp) and the groups of rows where the offset changes, changes closer than 4dp counting as one group. */
-    private fun groups(rows: IntArray, scale: Int): Pair<DoubleArray, List<IntArray>> {
+    /** Per-row offset increments (dp) and the row ranges (ends inclusive) where the offset changes. */
+    private class Changes(val increments: DoubleArray, val groups: List<IntRange>)
+
+    private fun groups(rows: IntArray, scale: Int): Changes {
         val increments = DoubleArray(rows.size)
         var previous = 0.0
         for (i in rows.indices) {
@@ -178,17 +194,17 @@ object Align {
             previous = offset
         }
         val changes = increments.indices.filter { increments[it] != 0.0 }
-        if (changes.isEmpty()) return increments to emptyList()
-        val out = mutableListOf<IntArray>()
+        if (changes.isEmpty()) return Changes(increments, emptyList())
+        val out = mutableListOf<IntRange>()
         var start = changes[0]
         for (k in 1 until changes.size) {
             if (changes[k] - changes[k - 1] > 4 * scale) {
-                out.add(intArrayOf(start, changes[k - 1]))
+                out.add(start..changes[k - 1])
                 start = changes[k]
             }
         }
-        out.add(intArrayOf(start, changes.last()))
-        return increments to out
+        out.add(start..changes.last())
+        return Changes(increments, out)
     }
 
     private fun lastContent(base: Lab, baseMasked: Mask): Int {
@@ -203,15 +219,13 @@ object Align {
      * 4dp to each other count as one; smaller shifts far apart are left to
      * [gradual]. Shifts below the base's last content row are left out.
      */
-    fun stretches(rows: IntArray, base: Lab, baseMasked: Mask, scale: Int, limit: Double): List<Pair<Double, Double>> {
-        val (increments, groups) = groups(rows, scale)
+    fun stretches(rows: IntArray, base: Lab, baseMasked: Mask, scale: Int, limit: Double): List<Stretch> {
+        val changes = groups(rows, scale)
         val last = lastContent(base, baseMasked)
-        val found = mutableListOf<Pair<Double, Double>>()
-        for ((start, end) in groups.map { it[0] to it[1] }) {
-            val shift = pairwise(increments, start, end + 1 - start)
-            if (start < last && abs(shift) > limit) found.add(Py.round(start.toDouble() / scale, 1) to Py.round(shift, 2))
+        return changes.groups.mapNotNull { range ->
+            val shift = pairwise(changes.increments, range.first, range.last + 1 - range.first)
+            if (range.first < last && abs(shift) > limit) Stretch(Py.round(range.first.toDouble() / scale, 1), Py.round(shift, 2)) else null
         }
-        return found
     }
 
     /**
@@ -219,12 +233,13 @@ object Align {
      * list row 1dp taller), as (first y, y of the largest drift, drift) in dp,
      * when it exceeds [limit]. Shifts that [stretches] reports are left out.
      */
-    fun gradual(rows: IntArray, base: Lab, baseMasked: Mask, scale: Int, limit: Double): Triple<Double, Double, Double>? {
-        val (increments, groups) = groups(rows, scale)
+    fun gradual(rows: IntArray, base: Lab, baseMasked: Mask, scale: Int, limit: Double): Drift? {
+        val changes = groups(rows, scale)
+        val increments = changes.increments
         val last = lastContent(base, baseMasked)
-        for ((start, end) in groups.map { it[0] to it[1] }) {
-            if (start < last && abs(pairwise(increments, start, end + 1 - start)) > limit) {
-                for (i in start..end) increments[i] = 0.0
+        for (range in changes.groups) {
+            if (range.first < last && abs(pairwise(increments, range.first, range.last + 1 - range.first)) > limit) {
+                for (i in range) increments[i] = 0.0
             }
         }
         val n = min(last + 1, increments.size)
@@ -238,7 +253,7 @@ object Align {
         var first = 0
         while (first < n && residual[first] == 0.0) first++
         if (first == n) first = 0
-        return Triple(Py.round(first.toDouble() / scale, 1), Py.round(worst.toDouble() / scale, 1), Py.round(residual[worst], 2))
+        return Drift(Py.round(first.toDouble() / scale, 1), Py.round(worst.toDouble() / scale, 1), Py.round(residual[worst], 2))
     }
 }
 

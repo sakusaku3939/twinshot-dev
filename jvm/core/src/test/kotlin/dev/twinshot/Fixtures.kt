@@ -15,8 +15,7 @@ object Fixtures {
         val dir = File(parent, name).apply { mkdirs() }
         val shot = File(dir, "screenshot.png")
         capture.screenshot.copyTo(shot, overwrite = true)
-        val elements = capture.elements.toMutableList().also(edit)
-        Capture(name, capture.platform, capture.scale, capture.size, shot, elements, capture.components).save(dir)
+        capture.copy(name = name, screenshot = shot, elements = capture.elements.toMutableList().also(edit)).save(dir)
         return Capture.load(dir)
     }
 
