@@ -32,6 +32,8 @@ def _compare(args: argparse.Namespace) -> int:
     json_path = report.write(results, missing, extra, stale, args.out)
     print(report.summary(results, missing, extra, stale))
     print(f"report: {json_path}")
+    if args.html:
+        print(f"html: {report.write_html(results, missing, extra, stale, args.out)}")
     return 0 if all(r.passed for r in results) and not missing and not extra else 1
 
 
@@ -63,6 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     common(cmp)
     cmp.add_argument("--approvals", type=Path, help="approvals directory to honor")
     cmp.add_argument("--out", type=Path, default=Path("twinshot-out"), help="report directory (default: twinshot-out)")
+    cmp.add_argument("--html", action="store_true", help="also write report.html (findings next to each screen's PNG)")
     cmp.set_defaults(func=_compare)
 
     app = sub.add_parser("approve", help="record the current open findings as approved differences")
