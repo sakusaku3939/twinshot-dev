@@ -1,0 +1,40 @@
+{
+ "test": "tests/test_compare.py::test_small_icon_drawn_larger_is_reported[icon-drawn-larger]",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "pixels",
+   "label": "shape at (146, 246) 22x12",
+   "message": "shape at (146, 246) 22x12 differs over 9 dp², 13% of the shape (#F4F5FA → #4B30ED)",
+   "base": [
+    146,
+    246,
+    22,
+    12
+   ],
+   "target": [
+    146,
+    247.0,
+    22,
+    12.0
+   ],
+   "area": 9.3,
+   "shape_share": 0.13,
+   "base_color": "#F4F5FA",
+   "target_color": "#4B30ED"
+  }
+ ],
+ "notes": []
+}

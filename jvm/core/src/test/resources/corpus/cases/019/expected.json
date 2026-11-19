@@ -1,0 +1,39 @@
+{
+ "test": "tests/test_compare.py::test_thin_border_is_reported",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "pixels",
+   "label": "area at (16, 16) 168x80",
+   "message": "area at (16, 16) 168x80 differs over 472 dp² (#1A73E8 → #000000)",
+   "base": [
+    16.0,
+    16.0,
+    168.33,
+    80.33
+   ],
+   "target": [
+    16.0,
+    16.0,
+    168.33,
+    80.33
+   ],
+   "area": 472.4,
+   "base_color": "#1A73E8",
+   "target_color": "#000000"
+  }
+ ],
+ "notes": []
+}

@@ -3,6 +3,7 @@ package dev.twinshot
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.math.cbrt
+import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -68,34 +69,46 @@ class Lab(val height: Int, val width: Int, val data: DoubleArray) {
 }
 
 /**
- * Pillow's BOX resample for 8-bit RGB (`Image.resize(size, BOX)`): fixed-point
- * coefficients, the vertical pass first and rounding to 8 bits between the
- * passes, as Pillow 13 does for these sizes.
+ * Pillow's BOX resample for 8-bit RGB (`Image.resize(size, BOX)`, Pillow 13):
+ * fixed-point coefficients and rounding to 8 bits between the two passes. The
+ * vertical pass runs first when the height shrinks by more than twice as many
+ * pixels as the width, as Pillow decides; the order changes the rounding.
  */
 fun boxResize(src: Rgb, outWidth: Int, outHeight: Int): Rgb {
-    val (by, ky) = boxCoefficients(src.height, outHeight)
-    val tmp = ByteArray(src.width * outHeight * 3)
+    val verticalFirst = src.height - outHeight > 0 && src.height - outHeight > (src.width - outWidth) * 2
+    return if (verticalFirst) horizontalPass(verticalPass(src, outHeight), outWidth) else verticalPass(horizontalPass(src, outWidth), outHeight)
+}
+
+private fun verticalPass(src: Rgb, outHeight: Int): Rgb {
+    if (outHeight == src.height) return src
+    val (starts, ks) = boxCoefficients(src.height, outHeight)
+    val out = ByteArray(src.width * outHeight * 3)
     for (yy in 0 until outHeight) {
-        val ymin = by[yy]
-        val k = ky[yy]
+        val ymin = starts[yy]
+        val k = ks[yy]
         for (x in 0 until src.width) for (c in 0 until 3) {
             var ss = 1L shl (PRECISION_BITS - 1)
             for (y in k.indices) ss += (src.data[((y + ymin) * src.width + x) * 3 + c].toInt() and 255).toLong() * k[y]
-            tmp[(yy * src.width + x) * 3 + c] = clip8(ss).toByte()
+            out[(yy * src.width + x) * 3 + c] = clip8(ss).toByte()
         }
     }
-    val (bx, kx) = boxCoefficients(src.width, outWidth)
-    val out = ByteArray(outWidth * outHeight * 3)
-    for (y in 0 until outHeight) for (xx in 0 until outWidth) {
-        val xmin = bx[xx]
-        val k = kx[xx]
+    return Rgb(outHeight, src.width, out)
+}
+
+private fun horizontalPass(src: Rgb, outWidth: Int): Rgb {
+    if (outWidth == src.width) return src
+    val (starts, ks) = boxCoefficients(src.width, outWidth)
+    val out = ByteArray(outWidth * src.height * 3)
+    for (y in 0 until src.height) for (xx in 0 until outWidth) {
+        val xmin = starts[xx]
+        val k = ks[xx]
         for (c in 0 until 3) {
             var ss = 1L shl (PRECISION_BITS - 1)
-            for (x in k.indices) ss += (tmp[(y * src.width + x + xmin) * 3 + c].toInt() and 255).toLong() * k[x]
+            for (x in k.indices) ss += (src.data[(y * src.width + x + xmin) * 3 + c].toInt() and 255).toLong() * k[x]
             out[(y * outWidth + xx) * 3 + c] = clip8(ss).toByte()
         }
     }
-    return Rgb(outHeight, outWidth, out)
+    return Rgb(src.height, outWidth, out)
 }
 
 private const val PRECISION_BITS = 32 - 8 - 2
@@ -107,12 +120,13 @@ private fun clip8(v: Long): Int {
 
 private fun boxCoefficients(inSize: Int, outSize: Int): Pair<IntArray, Array<IntArray>> {
     val scale = inSize.toDouble() / outSize
-    val support = 0.5 * scale
+    val filterScale = max(scale, 1.0)
+    val support = 0.5 * filterScale
     val starts = IntArray(outSize)
     val ks = Array(outSize) { IntArray(0) }
     for (xx in 0 until outSize) {
         val center = (xx + 0.5) * scale
-        val ss = 1.0 / scale
+        val ss = 1.0 / filterScale
         var xmin = (center - support + 0.5).toInt()
         if (xmin < 0) xmin = 0
         var xmax = (center + support + 0.5).toInt()

@@ -1,0 +1,11 @@
+{
+ "schema": "twinshot/capture@4",
+ "platform": "synthetic",
+ "scale": 3.0,
+ "size": [
+  300.0,
+  420.0
+ ],
+ "screenshot": "../../../../images/c699d33961131a6ad4e8.png",
+ "elements": []
+}

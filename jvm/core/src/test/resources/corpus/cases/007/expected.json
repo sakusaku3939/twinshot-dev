@@ -1,0 +1,58 @@
+{
+ "test": "tests/test_compare.py::test_vertically_moved_shape_is_reported_as_spacing",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9643,
+  "text": 0.0112,
+  "native": 0.0244
+ },
+ "findings": [
+  {
+   "check": "spacing",
+   "label": "spacing at y=128",
+   "message": "the target has 8.0 dp more vertical space at y=128",
+   "base": [
+    0,
+    128.0,
+    200,
+    1
+   ],
+   "target": [
+    0,
+    128.33,
+    200,
+    1.67
+   ],
+   "shift": 8.0
+  },
+  {
+   "check": "control_position",
+   "label": "switch",
+   "message": "switch is offset by (+0.0, -8.0)",
+   "base": [
+    140.0,
+    168.0,
+    44.0,
+    24.0
+   ],
+   "target": [
+    140.0,
+    168.0,
+    44.0,
+    24.0
+   ],
+   "delta": [
+    0.0,
+    -8.0
+   ]
+  }
+ ],
+ "notes": []
+}

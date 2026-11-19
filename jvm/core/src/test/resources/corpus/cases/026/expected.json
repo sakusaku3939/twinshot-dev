@@ -1,0 +1,43 @@
+{
+ "test": "tests/test_compare.py::test_small_drawing_is_reported",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "pixels",
+   "label": "area at (16, 160) 4x4",
+   "message": "area at (16, 160) 4x4 differs over 14 dp² (#F4F5FA → #E8710A); in the target it is offset by (+0, -7)",
+   "base": [
+    16.0,
+    160.0,
+    4.33,
+    4.33
+   ],
+   "target": [
+    16.0,
+    160.0,
+    4.33,
+    4.33
+   ],
+   "area": 14.3,
+   "base_color": "#F4F5FA",
+   "target_color": "#E8710A",
+   "moved": [
+    0,
+    -7
+   ]
+  }
+ ],
+ "notes": []
+}

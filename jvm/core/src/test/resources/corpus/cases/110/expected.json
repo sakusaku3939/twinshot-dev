@@ -1,0 +1,79 @@
+{
+ "test": "tests/test_report.py::test_html_report_lists_findings_next_to_each_screen",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.951,
+  "text": 0.0303,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "pixels",
+   "label": "area at (16, 16) 168x80",
+   "message": "area at (16, 16) 168x80 differs over 13395 dp² (#1A73E8 → #007AFF)",
+   "base": [
+    16.0,
+    16.0,
+    168.33,
+    80.33
+   ],
+   "target": [
+    16.0,
+    16.0,
+    168.33,
+    80.33
+   ],
+   "area": 13395.2,
+   "base_color": "#1A73E8",
+   "target_color": "#007AFF"
+  },
+  {
+   "check": "text_content",
+   "label": "text at (15, 113) 114x17",
+   "message": "text at (15, 113) 114x17 says '<b>Hallo</b>' instead of 'Hello'",
+   "base": [
+    15,
+    113,
+    114,
+    17
+   ],
+   "target": [
+    15,
+    113,
+    114,
+    17
+   ],
+   "expected": "Hello",
+   "actual": "<b>Hallo</b>"
+  },
+  {
+   "check": "text_size",
+   "label": "text at (15, 113) 114x17",
+   "message": "text at (15, 113) 114x17 is drawn +67.7 wider and +0.3 taller",
+   "base": [
+    17.67,
+    114.0,
+    40.0,
+    14.0
+   ],
+   "target": [
+    18.0,
+    114.0,
+    107.67,
+    14.33
+   ],
+   "delta": [
+    67.67,
+    0.33
+   ]
+  }
+ ],
+ "notes": []
+}

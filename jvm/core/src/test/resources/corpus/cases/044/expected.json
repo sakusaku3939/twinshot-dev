@@ -1,0 +1,38 @@
+{
+ "test": "tests/test_compare.py::test_gradual_drift_fails_and_is_reported_once[third-dp]",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 1.0,
+  "text": 0.0,
+  "native": 0.0
+ },
+ "findings": [
+  {
+   "check": "spacing",
+   "label": "gradual spacing from y=31",
+   "message": "the target's content drifts up by 2.7 dp between y=31 and y=243, in steps under 1 dp each (e.g. every item slightly taller)",
+   "base": [
+    0,
+    30.7,
+    200,
+    212.3
+   ],
+   "target": [
+    0,
+    30.33,
+    200,
+    210.33
+   ],
+   "shift": -2.67,
+   "gradual": true
+  }
+ ],
+ "notes": []
+}

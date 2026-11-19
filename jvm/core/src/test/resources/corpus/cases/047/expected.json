@@ -1,0 +1,37 @@
+{
+ "test": "tests/test_compare.py::test_extra_space_is_reported_once_where_it_is",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 1.0,
+  "text": 0.0,
+  "native": 0.0
+ },
+ "findings": [
+  {
+   "check": "spacing",
+   "label": "spacing at y=120",
+   "message": "the target has 4.0 dp more vertical space at y=120",
+   "base": [
+    0,
+    120.3,
+    200,
+    1
+   ],
+   "target": [
+    0,
+    120.0,
+    200,
+    2.33
+   ],
+   "shift": 4.0
+  }
+ ],
+ "notes": []
+}

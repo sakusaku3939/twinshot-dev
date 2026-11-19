@@ -1,0 +1,39 @@
+{
+ "test": "tests/test_compare.py::test_text_checks",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "text_color",
+   "label": "text at (15, 113) 45x16",
+   "message": "text at (15, 113) 45x16 is #D93025 instead of #202124",
+   "base": [
+    17.67,
+    114.0,
+    40.0,
+    14.0
+   ],
+   "target": [
+    17.67,
+    114.0,
+    40.0,
+    14.0
+   ],
+   "base_color": "#202124",
+   "target_color": "#D93025",
+   "delta_e": 87.8
+  }
+ ],
+ "notes": []
+}

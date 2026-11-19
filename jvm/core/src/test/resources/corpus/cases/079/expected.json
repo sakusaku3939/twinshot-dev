@@ -1,0 +1,53 @@
+{
+ "test": "tests/test_compare.py::test_wide_shape_drawn_narrower_is_named",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "pixels",
+   "label": "area at (112, 230) 24x40",
+   "message": "area at (112, 230) 24x40 differs over 801 dp² (#1A73E8 → #F4F5FA); the shape at (16, 230) 120x40 is drawn 100x40 at (16, 230) in the target",
+   "base": [
+    112.33,
+    230.0,
+    24.0,
+    40.33
+   ],
+   "target": [
+    112.33,
+    230.0,
+    24.0,
+    40.33
+   ],
+   "area": 800.7,
+   "base_color": "#1A73E8",
+   "target_color": "#F4F5FA",
+   "shape": {
+    "base": [
+     16,
+     230,
+     120,
+     40
+    ],
+    "target": [
+     16,
+     230,
+     100,
+     40
+    ]
+   }
+  }
+ ],
+ "notes": []
+}

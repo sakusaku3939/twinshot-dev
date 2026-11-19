@@ -1,0 +1,40 @@
+{
+ "test": "tests/test_compare.py::test_text_one_and_a_half_dp_off_is_reported",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9698,
+  "text": 0.0115,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "text_position",
+   "label": "text at (15, 113) 46x16",
+   "message": "text at (15, 113) 46x16 is offset by (+1.7, +0.0)",
+   "base": [
+    17.67,
+    114.0,
+    40.0,
+    14.0
+   ],
+   "target": [
+    19.33,
+    114.0,
+    40.0,
+    14.0
+   ],
+   "delta": [
+    1.67,
+    0.0
+   ]
+  }
+ ],
+ "notes": []
+}

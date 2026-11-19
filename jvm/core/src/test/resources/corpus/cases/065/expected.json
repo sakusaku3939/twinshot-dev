@@ -1,0 +1,40 @@
+{
+ "test": "tests/test_compare.py::test_faint_wording_changes_and_deletion_are_not_skipped",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "text_content",
+   "label": "text at (15, 113) 45x16",
+   "message": "text at (15, 113) 45x16 says 'Hallo' instead of 'Hello'",
+   "base": [
+    15,
+    113,
+    45,
+    16
+   ],
+   "target": [
+    15,
+    113,
+    45,
+    16
+   ],
+   "expected": "Hello",
+   "actual": "Hallo"
+  }
+ ],
+ "notes": [
+  "text at (15, 113) 45x16: no glyphs stand out from the background by ΔE 20 on either side; drawn style not checked (wording checked)"
+ ]
+}

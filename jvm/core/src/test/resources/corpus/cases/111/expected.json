@@ -1,0 +1,18 @@
+{
+ "test": "tests/test_report.py::test_html_report_is_only_written_when_asked",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": true,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [],
+ "notes": []
+}
