@@ -29,12 +29,15 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-java@v4
       with:
-        python-version: "3.12"
+        distribution: temurin
+        java-version: "17"
     - name: Install twinshot
       shell: bash
-      run: python -m pip install --quiet "$GITHUB_ACTION_PATH"
+      run: |
+        "$GITHUB_ACTION_PATH/jvm/gradlew" -p "$GITHUB_ACTION_PATH/jvm" --quiet :twinshot-core:installDist
+        echo "$GITHUB_ACTION_PATH/jvm/core/build/install/twinshot/bin" >> "$GITHUB_PATH"
     - name: Compare
       id: compare
       shell: bash

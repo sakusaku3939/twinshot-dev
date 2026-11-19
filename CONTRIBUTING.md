@@ -5,11 +5,10 @@
 ## 準備
 
 ```sh
-uv sync
-uv run pytest
+jvm/gradlew -p jvm test
 ```
 
-テストは合成画面（`tests/screens.py`）を描くので、どこでも動きます。比較の挙動を変える場合は、その変更なしでは失敗するテストを一緒に追加してください。
+JDK 17 以上が必要です。比較のテストの中心は `jvm/core/src/test/resources/corpus/` の合成画面の組です。各組には、その組で出るべき指摘（`expected.json`）が入っています。これは Python で書かれていた以前の実装のテストが比べた組を、その実装の結果ごと記録したもので、Kotlin への移植ではすべての組で同じ結果が出ることを確かめました。比較の挙動を変える場合は、変わる組の `expected.json` を更新するか、その変更なしでは失敗する組かテストを追加してください。
 
 iOS の取得部分を変える場合は、そのテストを通してください。シミュレータ上で、各標準部品を描画し、さまざまな hosting のツリーから文字を取り出せるかを確かめます。
 
@@ -17,18 +16,20 @@ iOS の取得部分を変える場合は、そのテストを通してくださ�
 TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 xcodebuild test -scheme TwinshotCapture -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
-描画結果に影響する変更では、`examples/run-demo.sh`（Xcode と起動済みのシミュレータ、`xcodegen`、JDK、`uv` が必要）も実行し、4つの結果をプルリクエストに載せてください。このスクリプトが実行するアプリホストのテストは、通常のビュー、リスト、遅延スタック、グリッド、入れ子のスクロールで、文字の枠が描画された文字の画素を覆っていることも確かめます。パッケージ単体のテストでは画素を確かめられません。ホストのない実行環境では、drawHierarchy の画像が真っ白になるためです。
+描画結果に影響する変更では、`examples/run-demo.sh`（Xcode と起動済みのシミュレータ、`xcodegen`、JDK が必要）も実行し、4つの結果をプルリクエストに載せてください。このスクリプトが実行するアプリホストのテストは、通常のビュー、リスト、遅延スタック、グリッド、入れ子のスクロールで、文字の枠が描画された文字の画素を覆っていることも確かめます。パッケージ単体のテストでは画素を確かめられません。ホストのない実行環境では、drawHierarchy の画像が真っ白になるためです。
 
 ## 構成
 
 | パス | 内容 |
 |---|---|
-| `src/twinshot/model.py` | 取得形式 |
-| `src/twinshot/config.py` | 許容値 |
-| `src/twinshot/align.py` | 検査対象の行を基準にそろえる処理 |
-| `src/twinshot/compare.py` | 除外、画面全体の画素の規則、文字と標準部品の検査、説明 |
-| `src/twinshot/approvals.py` | 承認した差 |
-| `src/twinshot/report.py` | JSON と画像のレポート |
+| `jvm/core/.../Model.kt` | 取得形式 |
+| `jvm/core/.../Config.kt` | 許容値 |
+| `jvm/core/.../Imaging.kt`、`Ndimage.kt` | 画像の読み込みと縮小、色の計算、領域の番号付けなどの画像処理 |
+| `jvm/core/.../Align.kt` | 検査対象の行を基準にそろえる処理 |
+| `jvm/core/.../Compare.kt` | 除外、画面全体の画素の規則、文字と標準部品の検査、説明 |
+| `jvm/core/.../Approvals.kt` | 承認した差 |
+| `jvm/core/.../Report.kt`、`Cli.kt` | JSON・画像・HTML のレポートとコマンド |
+| `jvm/gradle-plugin` | Gradle プラグイン `dev.twinshot`（`twinshotCompare` タスク） |
 | `android/capture` | Compose の取得部分（Robolectric） |
 | `ios/Sources/TwinshotCapture` | SwiftUI の取得部分（Swift パッケージ） |
 | `ios/Tests/TwinshotCaptureTests` | 標準部品、文字のツリー、Unicode、取得の失敗のテスト |

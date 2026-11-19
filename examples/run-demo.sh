@@ -1,7 +1,7 @@
 #!/bin/sh
 # Renders the profile screen on both platforms with the shared test font and
 # compares them in both directions, with and without the planted differences.
-# Requires: Xcode with a booted iOS simulator, xcodegen, a JDK and uv.
+# Requires: Xcode with a booted iOS simulator, xcodegen and a JDK.
 # No emulator is needed: Android renders on the JVM with Robolectric.
 set -eu
 
@@ -17,9 +17,10 @@ TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 TEST_RUNNER_TWINSHOT_OUT="$OUT/ios" TEST_RUNN
     -destination "id=$UDID" -derivedDataPath "$OUT/DerivedData"
 
 (cd android && ./gradlew -q :app:testDebugUnitTest --rerun -PtwinshotOut="$OUT/android")
+"$ROOT/jvm/gradlew" -p "$ROOT/jvm" -q :twinshot-core:installDist
 
 twinshot() {
-    uv run --project "$ROOT" twinshot "$@" || true
+    "$ROOT/jvm/core/build/install/twinshot/bin/twinshot" "$@" || true
 }
 
 echo "== same screens, Android -> iOS"

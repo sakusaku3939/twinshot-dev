@@ -51,11 +51,34 @@ FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
 
 ## インストール
 
-```sh
-uv tool install git+https://github.com/sakusaku3939/twinshot
+比較のコマンドは Kotlin（JVM）で書かれており、JDK 17 以上があれば動きます。Android Studio に同梱の JDK でも動きます。
+
+Gradle から使う場合は、Gradle プラグイン `dev.twinshot` を使います。公開前のため、twinshot のリポジトリを取り出し、`settings.gradle.kts` で `jvm/` を取り込みます。
+
+```kotlin
+// settings.gradle.kts
+pluginManagement { includeBuild("path/to/twinshot/jvm") }
+includeBuild("path/to/twinshot/jvm")
 ```
 
-Python 3.11 以上が必要です。
+```kotlin
+// build.gradle.kts
+plugins { id("dev.twinshot") }
+
+twinshot {
+    base.set(file("captures/android"))
+    target.set(file("captures/ios"))
+    approvals.set(file("twinshot-approvals"))  // 任意
+}
+```
+
+`./gradlew twinshotCompare` で比べ、`build/twinshot/` に `report.json`、画面ごとの PNG、`report.html` を出力します。未承認の指摘があればタスクが失敗します。このほか `config`（`twinshot.toml`）、`out`（出力先）、`html`（既定は true）、`screens`（比べる画面の名前）を指定できます。
+
+コマンドとして使う場合は、次でビルドします。`jvm/core/build/install/twinshot/bin/twinshot` が、以下の `twinshot` コマンドです。
+
+```sh
+jvm/gradlew -p jvm :twinshot-core:installDist
+```
 
 ## 使い方
 
@@ -173,10 +196,9 @@ min_cluster_area = 6.0  # dp²
 ## 開発
 
 ```sh
-uv sync
-uv run pytest
+jvm/gradlew -p jvm test
 TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 xcodebuild test -scheme TwinshotCapture -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
-./examples/run-demo.sh   # Xcode と起動済みのシミュレータ、JDK が必要
+./examples/run-demo.sh   # Xcode と起動済みのシミュレータ、xcodegen、JDK が必要
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) と[取得形式](docs/capture-format.md)も参照してください。
