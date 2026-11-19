@@ -4,7 +4,6 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.awt.BasicStroke
 import java.awt.Color
-import java.awt.Font
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.File
@@ -59,10 +58,6 @@ object Report {
     private const val PANEL_SCALE = 2
     /** Overlay colors for masked areas: text (blue), platform controls (orange). */
     private val SHADE = mapOf(MASK_TEXT to Color(26, 115, 232, 110), MASK_NATIVE to Color(242, 153, 0, 110))
-    /** Labels are drawn with a bundled font, so the report does not depend on the fonts installed. */
-    private val FONT: Font by lazy {
-        Report::class.java.getResourceAsStream("report-font.ttf").use { Font.createFont(Font.TRUETYPE_FONT, it) }.deriveFont(12f)
-    }
 
     fun json(run: Run): String = PRETTY.encodeToString(
         ReportJson.serializer(),
@@ -136,17 +131,14 @@ object Report {
         val height = panels.maxOf { it.height } + header
         val canvas = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
         val g = canvas.createGraphics()
-        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
         g.color = Color.WHITE
         g.fillRect(0, 0, width, height)
-        g.font = FONT
         val titles = listOf("base (${result.base.capture.platform})", "target (${result.target.capture.platform})", "differing pixels")
         val offsets = mutableListOf<Int>()
         var x = 0
         for ((p, title) in panels.zip(titles)) {
             g.drawImage(p, x, header, null)
-            g.color = Color(32, 33, 36)
-            g.drawString(title, x + 4, 18)
+            Glyphs.draw(canvas, title, x + 4, 18, Color(32, 33, 36))
             offsets.add(x)
             x += p.width + gap
         }
@@ -158,7 +150,7 @@ object Report {
                 val x0 = offsets[index] + rect.x * PANEL_SCALE
                 val y0 = header + rect.y * PANEL_SCALE
                 g.drawRect((x0 - 2).toInt(), (y0 - 2).toInt(), (rect.w * PANEL_SCALE + 4).toInt(), (rect.h * PANEL_SCALE + 4).toInt())
-                g.drawString(finding.check.id, x0.toInt(), (y0 - 4).toInt())
+                Glyphs.draw(canvas, finding.check.id, x0.toInt(), (y0 - 4).toInt(), Color(230, 20, 20))
             }
         }
         g.dispose()

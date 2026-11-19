@@ -28,7 +28,8 @@ TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 xcodebuild test -scheme TwinshotCapture -dest
 | `jvm/core/.../Align.kt` | 検査対象の行を基準にそろえる処理 |
 | `jvm/core/.../Compare.kt` | 除外、画面全体の画素の規則、文字と標準部品の検査、説明 |
 | `jvm/core/.../Approvals.kt` | 承認した差 |
-| `jvm/core/.../Report.kt`、`Cli.kt` | JSON・画像・HTML のレポートとコマンド |
+| `jvm/core/.../Report.kt`、`Cli.kt` | JSON・画像・HTML のレポートとコマンド（画面は1つずつ比べ、比べ終えた画面の画素は保持しない） |
+| `jvm/core/.../Glyphs.kt` | 比較画像のラベルの描画。フォントのライブラリがない環境でも描けるよう、あらかじめ描いた文字の画像（`glyphs.png`、テストの `GlyphAtlas.kt` で生成）を貼る |
 | `jvm/gradle-plugin` | Gradle プラグイン `dev.twinshot`（`twinshotCompare` タスク） |
 | `android/capture` | Compose の取得部分（Robolectric） |
 | `ios/Sources/TwinshotCapture` | SwiftUI の取得部分（Swift パッケージ） |
