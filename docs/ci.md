@@ -1,6 +1,6 @@
 # CI で比べて結果を残す
 
-twinshot は、比較と結果の保存を GitHub Actions の action として提供します（リポジトリ直下の [`action.yml`](../action.yml)）。アプリのリポジトリでは、両OSの描画を作るジョブと、この action を呼ぶジョブを並べるだけで導入できます。ひな形は [`examples/ci/twinshot.yml`](../examples/ci/twinshot.yml) です。
+twinshot は、比較と結果の保存を GitHub Actions の action として提供します（リポジトリ直下の [`action.yml`](../action.yml)）。アプリのリポジトリでは、両OSの描画を作るジョブと、この action を呼ぶジョブを並べるだけで導入できます。ひな形は [`examples/ci`](../examples/ci/README.md) にあります。
 
 ## 流れ
 
@@ -8,16 +8,13 @@ twinshot は、比較と結果の保存を GitHub Actions の action として�
 2. **ios ジョブ**（macOS）：シミュレータ上の単体テストで描画し、成果物 `captures-ios` として保存します。
 3. **compare ジョブ**：両方の成果物を取り出し、`sakusaku3939/twinshot` の action で比べます。
 
-action は次のことをします。
+action がするのは、twinshot のビルド、`twinshot compare --html` の実行、`report.html`・`report.json`・画面ごとの PNG の成果物（既定の名前は `twinshot-report`）としての保存だけです。画面に差があってもステップは失敗せず、失敗するのは入力の誤りやツールの異常終了で比べられなかったときだけです。出力 `report`（`report.json` の場所）と `artifact-url`（成果物の URL）を、結果を見せる後続のステップで使えます。
 
-- twinshot をビルドし（JDK 17 を用意して `jvm/` の Gradle でビルドします）、`twinshot compare --html` を実行する
-- 結果をプルリクエストにコメントする。画面ごとの結果の表（検査の種類ごとの件数を含む）と、差のある画面の指摘の表（種類・場所・違い。色は GitHub の色見本付き。1画面50件まで、15件以下なら開いた状態）、成果物と実行へのリンクを載せます。本文は `ci/comment.jq` で `report.json` から作ります。コメントは成果物の名前ごとに1件で、実行のたびに書き換えます。同じ内容をジョブの概要（Summary）にも表示します
-- `report.html`、`report.json`、画面ごとの PNG を成果物（既定の名前は `twinshot-report`）として保存する。比較画像は、成果物を取り出して `report.html` を開くと見られます
-- 画面に差があってもジョブは失敗させない。差はコメントで確かめ、意図した差は承認する。ジョブが失敗するのは、入力の誤りやツールの異常終了で比べられなかったとき、またはコメントを書き込めなかったときだけ
+結果の見せ方（PR へのコメント、画像を貼ったコメント、ブランチに置いた Markdown、GitHub Pages）は、[examples/ci](../examples/ci/README.md) に例として置いています。
 
 ## 導入手順
 
-1. `examples/ci/twinshot.yml` をアプリのリポジトリの `.github/workflows/twinshot.yml` に置く。
+1. `examples/ci/twinshot-capture.yml` と、結果の見せ方の例を1つ（[examples/ci](../examples/ci/README.md) を参照）、アプリのリポジトリの `.github/workflows/` に置く。
 2. 印のある行を、アプリに合わせて書き換える。
    - Android：テストを含むモジュールと、`Twinshot.capture` を呼ぶテストクラス
    - iOS：プロジェクト、スキーム、テストのターゲット、シミュレータ。シミュレータは画面の倍率が3倍の機種にします（取得する画面の大きさはテストの中で指定します）
@@ -37,13 +34,9 @@ action は次のことをします。
 | `approvals` | | なし | 承認のディレクトリ |
 | `config` | | なし | 許容値を書いた `twinshot.toml` |
 | `out` | | `twinshot-out` | 結果の出力先 |
-| `artifact-name` | | `twinshot-report` | 保存する成果物の名前。1つのワークフローで action を複数回使う場合は、別々の名前にしてください（コメントも名前ごとに分かれます） |
+| `artifact-name` | | `twinshot-report` | 保存する成果物の名前。1つのワークフローで action を複数回使う場合は、別々の名前にしてください |
 
 出力 `passed` は、すべての指摘が承認済みで欠けた画面もなければ `"true"` です。
-
-## 権限
-
-コメントを書き込むため、compare ジョブに `pull-requests: write` の権限が要ります（ひな形に記載済み）。フォークからのプルリクエストでは `GITHUB_TOKEN` に書き込み権限がなく、コメントできずにジョブが失敗します。
 
 ## 非公開リポジトリから使う場合
 

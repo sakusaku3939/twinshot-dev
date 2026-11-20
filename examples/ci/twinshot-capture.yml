@@ -1,9 +1,10 @@
-# Copy to .github/workflows/twinshot.yml in your app repository and adjust
-# the marked lines. See docs/ci.md.
-name: twinshot
+# Reusable workflow: renders the screens on both platforms and uploads the captures as the
+# artifacts "captures-android" and "captures-ios". The twinshot-*.yml workflows call it.
+# Copy to .github/workflows/twinshot-capture.yml and adjust the marked lines.
+name: twinshot capture
 
 on:
-  pull_request:
+  workflow_call:
 
 jobs:
   android:
@@ -52,25 +53,3 @@ jobs:
         with:
           name: captures-ios
           path: captures/ios
-
-  compare:
-    needs: [android, ios]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write  # the result is commented on the pull request
-    steps:
-      - uses: actions/checkout@v4  # for twinshot-approvals and twinshot.toml
-      - uses: actions/download-artifact@v4
-        with:
-          name: captures-android
-          path: captures/android
-      - uses: actions/download-artifact@v4
-        with:
-          name: captures-ios
-          path: captures/ios
-      - uses: sakusaku3939/twinshot@main
-        with:
-          base: captures/android
-          target: captures/ios
-          approvals: twinshot-approvals  # remove if you have no approvals yet
