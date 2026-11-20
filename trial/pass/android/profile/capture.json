@@ -1,0 +1,132 @@
+{
+  "schema": "twinshot\/capture@4",
+  "platform": "android",
+  "scale": 3,
+  "size": [
+    402,
+    874
+  ],
+  "screenshot": "screenshot.png",
+  "elements": [
+    {
+      "kind": "text",
+      "frame": [
+        16,
+        16,
+        91.666664,
+        37.333332
+      ],
+      "text": "Profile"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        112,
+        81.333336,
+        127.666664,
+        26.666666
+      ],
+      "text": "Ada Lovelace"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        112,
+        112,
+        258,
+        37.333332
+      ],
+      "text": "Writes programs for engines that do not exist yet."
+    },
+    {
+      "kind": "text",
+      "frame": [
+        175.33333,
+        176.66667,
+        51.333332,
+        21.333334
+      ],
+      "text": "Follow"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        56.666668,
+        252.33333,
+        34,
+        26.666666
+      ],
+      "text": "128"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        57,
+        281,
+        33.333332,
+        17.333334
+      ],
+      "text": "Posts"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        180.66667,
+        252.33333,
+        40.666668,
+        26.666666
+      ],
+      "text": "4.2k"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        171.66667,
+        281,
+        58.666668,
+        17.333334
+      ],
+      "text": "Followers"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        311.33334,
+        252.33333,
+        34,
+        26.666666
+      ],
+      "text": "312"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        299,
+        281,
+        59,
+        17.333334
+      ],
+      "text": "Following"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        32,
+        412.66666,
+        94.666664,
+        21.333334
+      ],
+      "text": "Notifications"
+    },
+    {
+      "kind": "switch",
+      "frame": [
+        318,
+        407.33334,
+        52,
+        32
+      ]
+    }
+  ],
+  "components": []
+}

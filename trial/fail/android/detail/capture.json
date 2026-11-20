@@ -1,0 +1,1164 @@
+{
+  "schema": "twinshot\/capture@4",
+  "platform": "android",
+  "scale": 3,
+  "size": [
+    402,
+    874
+  ],
+  "screenshot": "screenshot.png",
+  "elements": [
+    {
+      "kind": "text",
+      "frame": [
+        24,
+        495,
+        46.666668,
+        16
+      ],
+      "text": "Details"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        24,
+        527,
+        354,
+        133.33333
+      ],
+      "text": "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Ut tempus, sem vitae convallis imperdiet, lectus nunc pharetra diam, ac rhoncus quam eros eu risus. Nulla pulvinar condimentum erat, pulvinar tempus turpis blandit ut. Etiam sed ipsum sed lacus eleifend hendrerit eu quis quam. Etiam ligula eros, finibus vestibulum tortor ac, ultrices accumsan dolor. Vivamus vel nisl a libero lobortis posuere. Aenean facilisis nibh vel ultrices bibendum. Pellentesque habitant morbi tristique senectus et netus et malesuada fames ac turpis egestas. Suspendisse ac est vitae lacus commodo efficitur at ut massa. Etiam vestibulum sit amet sapien sed varius. Aliquam non ipsum imperdiet, pulvinar enim nec, mollis risus. Fusce id tincidunt nisl."
+    },
+    {
+      "kind": "text",
+      "frame": [
+        0,
+        675.3333,
+        402,
+        18.666666
+      ],
+      "text": "SEE MORE"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        24,
+        734,
+        79,
+        16
+      ],
+      "text": "Ingredients"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        24,
+        754,
+        354,
+        49.333332
+      ],
+      "text": "Vanilla, Almond Flour, Eggs, Butter, Cream, Sugar"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        24,
+        835,
+        226.66667,
+        26.666666
+      ],
+      "text": "Customers also bought"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "text": "Cupcake"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "text": "Donut"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "text": "Eclair"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "text": "Popular on Jetsnack"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "text": "Chips"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "text": "Pretzels"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "text": "Smoothies"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        24,
+        372.66666,
+        125,
+        40
+      ],
+      "text": "Cupcake"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        24,
+        412.66666,
+        95.666664,
+        26.666666
+      ],
+      "text": "A tag line"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        24,
+        443.33334,
+        51,
+        26.666666
+      ],
+      "text": "$2.99"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        24,
+        835.3333,
+        26.666666,
+        21.333334
+      ],
+      "text": "Qty"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        92.666664,
+        834,
+        24,
+        24
+      ],
+      "text": "1"
+    },
+    {
+      "kind": "text",
+      "frame": [
+        180.66667,
+        836.6667,
+        173.33333,
+        18.666666
+      ],
+      "text": "ADD TO CART"
+    }
+  ],
+  "components": [
+    {
+      "name": "SnackItem",
+      "source": "Snacks.kt:184",
+      "frame": [
+        16,
+        876.3333,
+        136,
+        165.33333
+      ],
+      "path": []
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:191",
+      "frame": [
+        16,
+        876.3333,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        16,
+        876.3333,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        24,
+        884.3333,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Column",
+      "source": "Snacks.kt:206",
+      "frame": [
+        24,
+        884.3333,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider"
+      ]
+    },
+    {
+      "name": "SnackImage",
+      "source": "Snacks.kt:214",
+      "frame": [
+        24,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:456",
+      "frame": [
+        24,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        24,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        24,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Text",
+      "source": "Snacks.kt:232",
+      "frame": [
+        50,
+        1012.3333,
+        68,
+        21.333334
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    },
+    {
+      "name": "SnackItem",
+      "source": "Snacks.kt:184",
+      "frame": [
+        160,
+        876.3333,
+        136,
+        165.33333
+      ],
+      "path": []
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:191",
+      "frame": [
+        160,
+        876.3333,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        160,
+        876.3333,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        168,
+        884.3333,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Column",
+      "source": "Snacks.kt:206",
+      "frame": [
+        168,
+        884.3333,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider"
+      ]
+    },
+    {
+      "name": "SnackImage",
+      "source": "Snacks.kt:214",
+      "frame": [
+        168,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:456",
+      "frame": [
+        168,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        168,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        168,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Text",
+      "source": "Snacks.kt:232",
+      "frame": [
+        203.33333,
+        1012.3333,
+        49.666668,
+        21.333334
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    },
+    {
+      "name": "SnackItem",
+      "source": "Snacks.kt:184",
+      "frame": [
+        304,
+        876.3333,
+        136,
+        165.33333
+      ],
+      "path": []
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:191",
+      "frame": [
+        304,
+        876.3333,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        304,
+        876.3333,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        312,
+        884.3333,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Column",
+      "source": "Snacks.kt:206",
+      "frame": [
+        312,
+        884.3333,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider"
+      ]
+    },
+    {
+      "name": "SnackImage",
+      "source": "Snacks.kt:214",
+      "frame": [
+        312,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:456",
+      "frame": [
+        312,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        312,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        312,
+        884.3333,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Text",
+      "source": "Snacks.kt:232",
+      "frame": [
+        350,
+        1012.3333,
+        44,
+        21.333334
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    },
+    {
+      "name": "SnackItem",
+      "source": "Snacks.kt:184",
+      "frame": [
+        16,
+        1105.6666,
+        136,
+        165.33333
+      ],
+      "path": []
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:191",
+      "frame": [
+        16,
+        1105.6666,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        16,
+        1105.6666,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        24,
+        1113.6666,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Column",
+      "source": "Snacks.kt:206",
+      "frame": [
+        24,
+        1113.6666,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider"
+      ]
+    },
+    {
+      "name": "SnackImage",
+      "source": "Snacks.kt:214",
+      "frame": [
+        24,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:456",
+      "frame": [
+        24,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        24,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        24,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Text",
+      "source": "Snacks.kt:232",
+      "frame": [
+        62,
+        1241.6666,
+        44.333332,
+        21.333334
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    },
+    {
+      "name": "SnackItem",
+      "source": "Snacks.kt:184",
+      "frame": [
+        160,
+        1105.6666,
+        136,
+        165.33333
+      ],
+      "path": []
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:191",
+      "frame": [
+        160,
+        1105.6666,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        160,
+        1105.6666,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        168,
+        1113.6666,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Column",
+      "source": "Snacks.kt:206",
+      "frame": [
+        168,
+        1113.6666,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider"
+      ]
+    },
+    {
+      "name": "SnackImage",
+      "source": "Snacks.kt:214",
+      "frame": [
+        168,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:456",
+      "frame": [
+        168,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        168,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        168,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Text",
+      "source": "Snacks.kt:232",
+      "frame": [
+        196.33333,
+        1241.6666,
+        63.666668,
+        21.333334
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    },
+    {
+      "name": "SnackItem",
+      "source": "Snacks.kt:184",
+      "frame": [
+        304,
+        1105.6666,
+        136,
+        165.33333
+      ],
+      "path": []
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:191",
+      "frame": [
+        304,
+        1105.6666,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        304,
+        1105.6666,
+        136,
+        165.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        312,
+        1113.6666,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Column",
+      "source": "Snacks.kt:206",
+      "frame": [
+        312,
+        1113.6666,
+        120,
+        149.33333
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider"
+      ]
+    },
+    {
+      "name": "SnackImage",
+      "source": "Snacks.kt:214",
+      "frame": [
+        312,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    },
+    {
+      "name": "JetsnackSurface",
+      "source": "Snacks.kt:456",
+      "frame": [
+        312,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage"
+      ]
+    },
+    {
+      "name": "Box",
+      "source": "Surface.kt:53",
+      "frame": [
+        312,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface"
+      ]
+    },
+    {
+      "name": "CompositionLocalProvider",
+      "source": "Surface.kt:64",
+      "frame": [
+        312,
+        1113.6666,
+        120,
+        120
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column",
+        "SnackImage",
+        "JetsnackSurface",
+        "Box"
+      ]
+    },
+    {
+      "name": "Text",
+      "source": "Snacks.kt:232",
+      "frame": [
+        330,
+        1241.6666,
+        84.333336,
+        21.333334
+      ],
+      "path": [
+        "SnackItem",
+        "JetsnackSurface",
+        "Box",
+        "CompositionLocalProvider",
+        "Column"
+      ]
+    }
+  ]
+}

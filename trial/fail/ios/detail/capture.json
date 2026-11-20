@@ -1,0 +1,173 @@
+{
+  "components" : [
+    {
+      "frame" : [
+        0,
+        0,
+        402,
+        874
+      ],
+      "name" : "SnackDetailScreen",
+      "path" : [
+
+      ],
+      "source" : ""
+    },
+    {
+      "frame" : [
+        -24.352112676056322,
+        56,
+        450.70422535211264,
+        300
+      ],
+      "name" : "Resolved",
+      "path" : [
+        "SnackDetailScreen"
+      ],
+      "source" : ""
+    },
+    {
+      "frame" : [
+        -96,
+        -96,
+        594,
+        472
+      ],
+      "name" : "Resolved",
+      "path" : [
+        "SnackDetailScreen"
+      ],
+      "source" : ""
+    }
+  ],
+  "elements" : [
+    {
+      "frame" : [
+        24,
+        835.33333333333337,
+        27,
+        21.333333333333332
+      ],
+      "kind" : "text",
+      "text" : "Qty"
+    },
+    {
+      "frame" : [
+        99.666666666666671,
+        834,
+        10.666666666666666,
+        24
+      ],
+      "kind" : "text",
+      "text" : "1"
+    },
+    {
+      "frame" : [
+        215,
+        836.66666666666663,
+        105,
+        18.666666666666664
+      ],
+      "kind" : "text",
+      "text" : "ADD TO CART"
+    },
+    {
+      "frame" : [
+        24,
+        372.66666666666669,
+        125,
+        40
+      ],
+      "kind" : "text",
+      "text" : "Cupcake"
+    },
+    {
+      "frame" : [
+        24,
+        412.66666666666669,
+        95.666666666666657,
+        26.666666666666664
+      ],
+      "kind" : "text",
+      "text" : "A tag line"
+    },
+    {
+      "frame" : [
+        24,
+        443.33333333333337,
+        51.333333333333329,
+        26.666666666666664
+      ],
+      "kind" : "text",
+      "text" : "$2.99"
+    },
+    {
+      "frame" : [
+        24,
+        495,
+        47.666666666666664,
+        16
+      ],
+      "kind" : "text",
+      "text" : "Details"
+    },
+    {
+      "frame" : [
+        24,
+        527,
+        352.66666666666663,
+        133.33333333333331
+      ],
+      "kind" : "text",
+      "text" : "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Ut tempus, sem vitae convallis imperdiet, lectus nunc pharetra diam, ac rhoncus quam eros eu risus. Nulla pulvinar condimentum erat, pulvinar tempus turpis blandit ut. Etiam sed ipsum sed lacus eleifend hendrerit eu quis quam. Etiam ligula eros, finibus vestibulum tortor ac, ultrices accumsan dolor. Vivamus vel nisl a libero lobortis posuere. Aenean facilisis nibh vel ultrices bibendum. Pellentesque habitant morbi tristique senectus et netus et malesuada fames ac turpis egestas. Suspendisse ac est vitae lacus commodo efficitur at ut massa. Etiam vestibulum sit amet sapien sed varius. Aliquam non ipsum imperdiet, pulvinar enim nec, mollis risus. Fusce id tincidunt nisl."
+    },
+    {
+      "frame" : [
+        162,
+        675.33333333333326,
+        78,
+        18.666666666666664
+      ],
+      "kind" : "text",
+      "text" : "SEE MORE"
+    },
+    {
+      "frame" : [
+        24,
+        733.99999999999989,
+        79,
+        16
+      ],
+      "kind" : "text",
+      "text" : "Ingredients"
+    },
+    {
+      "frame" : [
+        24,
+        753.99999999999989,
+        328,
+        49.333333333333329
+      ],
+      "kind" : "text",
+      "text" : "Vanilla, Almond Flour, Eggs, Butter, Cream, Sugar"
+    },
+    {
+      "frame" : [
+        24,
+        834.99999999999989,
+        226.33333333333331,
+        26.666666666666664
+      ],
+      "kind" : "text",
+      "text" : "Customers also bought"
+    }
+  ],
+  "platform" : "ios",
+  "scale" : 3,
+  "schema" : "twinshot\/capture@4",
+  "screenshot" : "screenshot.png",
+  "size" : [
+    402,
+    874
+  ]
+}
