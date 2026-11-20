@@ -32,6 +32,13 @@ def findings_table:
     ($open[:50][] | "| `\(.check)` | \(.label | cell) | \(difference | cell | gsub("(?<c>#[0-9A-F]{6})"; "`\(.c)`")) |"),
     (if ($open | length) > 50 then "", "… and \(($open | length) - 50) more in the report." else empty end);
 
+# A screen's comparison image (base, target, differing pixels) in a one-cell table; $images is the URL of
+# the directory holding <screen>.png in a branch.
+def image_table($images):
+  "| base · target · differing pixels |",
+  "|:-:|",
+  "| <img src=\"\($images)/\(.name | @uri).png?raw=true\" alt=\"\(.name | cell)\" width=\"100%\"> |";
+
 def stale_approvals:
   if (.stale_approvals | length) > 0
   then "", "Approvals no longer used: " + (.stale_approvals | map("\(.screen) `\(.check)` \(.label | cell)") | join(", "))

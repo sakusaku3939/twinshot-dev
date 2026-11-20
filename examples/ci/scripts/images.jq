@@ -8,9 +8,7 @@ include "common";
   screen_table, "",
   (differing[] | open_findings as $open
     | "<details><summary><b>\(.name | cell)</b>: \($open | length) finding(s)</summary>", "",
-      "| base · target · differing pixels |",
-      "|:-:|",
-      "| <img src=\"\($images)/\(.name | @uri).png?raw=true\" alt=\"\(.name | cell)\" width=\"100%\"> |", "",
+      image_table($images), "",
       findings_table, "", "</details>", ""),
   stale_approvals
 ] | .[]

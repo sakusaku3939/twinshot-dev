@@ -1,4 +1,5 @@
-# Comments the result with each differing screen's findings as a checklist: ticking a finding approves it
+# Comments the result with each differing screen's comparison image and findings as a checklist (the images
+# are kept in the branch "twinshot-images"; twinshot-cleanup.yml removes them). Ticking a finding approves it
 # (twinshot-approve.yml commits the approval). Use with twinshot-approve.yml.
 # Needs .github/workflows/twinshot-capture.yml. See README.md in this directory.
 name: twinshot
@@ -13,7 +14,7 @@ jobs:
     needs: capture
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write  # pushes the images to the branch twinshot-images
       pull-requests: write
     steps:
       - uses: actions/checkout@v4  # for twinshot-approvals and twinshot.toml
@@ -41,10 +42,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPORT: ${{ steps.twinshot.outputs.report }}
-          ARTIFACT_URL: ${{ steps.twinshot.outputs.artifact-url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          mkdir -p "$RUNNER_TEMP/images" && cp "$(dirname "$REPORT")"/*.png "$RUNNER_TEMP/images/"
+          sha=$(.twinshot/examples/ci/scripts/push-dir.sh twinshot-images "pr-$PR" "$RUNNER_TEMP/images" | tail -1)
           jq -r -L .twinshot/examples/ci/scripts --arg marker twinshot-approve --arg run "$GITHUB_RUN_ID" \
-            --arg links "[report with images]($ARTIFACT_URL) (download, open \`report.html\`) · [workflow run]($RUN_URL)" \
+            --arg images "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$sha/pr-$PR" --arg links "[workflow run]($RUN_URL)" \
             -f .twinshot/examples/ci/scripts/approvable.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
           .twinshot/examples/ci/scripts/comment.sh "$PR" twinshot-approve "$RUNNER_TEMP/comment.md"

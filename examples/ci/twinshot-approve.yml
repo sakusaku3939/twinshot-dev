@@ -96,11 +96,12 @@ jobs:
         if: steps.ticked.outputs.ids != ''
         env:
           REPORT: ${{ steps.twinshot.outputs.report }}
-          ARTIFACT_URL: ${{ steps.twinshot.outputs.artifact-url }}
           RUN: ${{ steps.ticked.outputs.run }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          mkdir -p "$RUNNER_TEMP/images" && cp "$(dirname "$REPORT")"/*.png "$RUNNER_TEMP/images/"
+          sha=$(.twinshot/examples/ci/scripts/push-dir.sh twinshot-images "pr-$PR" "$RUNNER_TEMP/images" | tail -1)
           jq -r -L .twinshot/examples/ci/scripts --arg marker twinshot-approve --arg run "$RUN" \
-            --arg links "[report with images]($ARTIFACT_URL) (download, open \`report.html\`) · [workflow run]($RUN_URL) · approved by @$SENDER" \
+            --arg images "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$sha/pr-$PR" --arg links "[workflow run]($RUN_URL) · approved by @$SENDER" \
             -f .twinshot/examples/ci/scripts/approvable.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
           .twinshot/examples/ci/scripts/comment.sh "$PR" twinshot-approve "$RUNNER_TEMP/comment.md"
