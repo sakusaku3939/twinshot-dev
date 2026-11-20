@@ -10,7 +10,7 @@ twinshot の CI 用の部品（リポジトリ直下の `action.yml`）がする
 
 | 例 | PR での見え方 | 画像 | 必要な権限・設定 |
 |---|---|---|---|
-| `twinshot-comment-images.yml` | コメントに結果の表。差のある画面ごとに、指摘を1件ずつ、該当箇所の基準と検査対象を並べた画像付きで（画面全体の画像は折りたたみ） | コメントで見られる（ブランチ `twinshot-images` に置く） | `contents: write`、`pull-requests: write` |
+| `twinshot-comment-images.yml` | コメントに結果の表。差のある画面ごとに、画面全体の画像と、指摘を1件ずつ、該当箇所の基準と検査対象を並べた画像付きで | コメントで見られる（ブランチ `twinshot-images` に置く） | `contents: write`、`pull-requests: write` |
 | `twinshot-branch-report.yml` | コメントに結果の表と、レポートへのリンク | ブランチ `twinshot-reports` の `pr-<番号>/README.md` を GitHub 上で開く | `contents: write`、`pull-requests: write` |
 | `twinshot-comment-approve.yml` と `twinshot-approve.yml` | 上と同じく画像付きで、指摘がチェックボックスになり、チェックを入れると承認される（下記） | コメントで見られる（ブランチ `twinshot-images` に置く） | `contents: write`、`pull-requests: write`、`actions: read` |
 | `twinshot-pages.yml` | コメントに結果の表と、レポートへのリンク | GitHub Pages で `report.html` をそのまま開く | `contents: write`、`pull-requests: write`、Pages の設定 |
@@ -22,7 +22,7 @@ twinshot の CI 用の部品（リポジトリ直下の `action.yml`）がする
 
 ## コメントから承認する
 
-`twinshot-comment-approve.yml` は、差のある画面の指摘を、該当箇所の基準と検査対象を並べた画像付きのチェックボックスの一覧にしてコメントします。チェックを入れるとコメントが編集され、`twinshot-approve.yml` が次のことをします。
+`twinshot-comment-approve.yml` は、差のある画面ごとに、画面全体の画像と、指摘のチェックボックスの一覧（該当箇所の基準と検査対象を並べた画像付き）をコメントします。チェックを入れるとコメントが編集され、`twinshot-approve.yml` が次のことをします。
 
 1. チェックを入れた人が、リポジトリへの書き込み権限を持つ人かを確かめる（ボットや権限のない人の操作は無視する）
 2. 比べたときの取得結果を成果物から取ってきて、チェックの付いた指摘を `twinshot approve --finding <ID>` で承認する。理由には「Approved by @チェックした人 in #PR番号」と記録する

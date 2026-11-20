@@ -46,10 +46,6 @@ def finding_item($images; $box; $query):
   "- \($box)`\(.check)` \(.label) — \(difference | gsub("(?<c>#[0-9A-F]{6})"; "`\(.c)`"))\(if $box != "" then " <!-- twinshot-finding: \(.id) -->" else "" end)",
   (if (.base != null or .target != null) then "  <br><img src=\"\($images)/findings/\(.id).png\($query)\" alt=\"\(.check)\">" else empty end);
 
-# The whole screen image, folded away (the findings come first).
-def whole_screen($images):
-  "<details><summary>Whole screen</summary>", "", image_table($images), "", "</details>";
-
 def stale_approvals:
   if (.stale_approvals | length) > 0
   then "", "Approvals no longer used: " + (.stale_approvals | map("\(.screen) `\(.check)` \(.label | cell)") | join(", "))
