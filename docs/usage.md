@@ -2,11 +2,11 @@
 
 ## インストール
 
-JDK 17 以上が必要です。Android Studio に同梱の JDK でも動きます。
+JDK 17以上が必要です。Android Studioに同梱のJDKでも動きます。
 
-### Gradle プラグイン
+### Gradleプラグイン
 
-公開前のため、twinshot のリポジトリを取り出して `jvm/` を取り込みます。
+公開前のため、twinshotのリポジトリを取り出して`jvm/`を取り込みます。
 
 ```kotlin
 // settings.gradle.kts
@@ -25,7 +25,7 @@ twinshot {
 }
 ```
 
-`./gradlew twinshotCompare` で比べ、結果を `build/twinshot/` に書き出します。未承認の指摘があるとタスクは失敗します。ほかに `config`、`out`、`html`（既定は true）、`screens` を指定できます。
+`./gradlew twinshotCompare`で比べ、結果を`build/twinshot/`に書き出します。未承認の指摘があるとタスクは失敗します。ほかに`config`、`out`、`html`（既定はtrue）、`screens`を指定できます。
 
 ### コマンド
 
@@ -33,24 +33,24 @@ twinshot {
 jvm/gradlew -p jvm :twinshot-core:installDist
 ```
 
-`jvm/core/build/install/twinshot/bin/twinshot` ができます。
+`jvm/core/build/install/twinshot/bin/twinshot`が作られます。これが`twinshot`コマンドです。
 
 ## 1. アプリ側の準備
 
-製品のコードは製品のフォントのまま使い、テストからは1か所の入口で共通のフォントを渡します。
+アプリは製品のフォントのまま動かし、テストのときだけ、1か所の入口から共通のテスト用フォントを渡せるようにします。
 
-- **Compose:** テーマの composable で `LocalTextStyle` にフォントファミリーを渡し、テストでもそのテーマを使う
-- **SwiftUI:** 文字のスタイルを、環境値からフォントを読む1つの modifier に集める（[`AppFont.swift`](../examples/ios/ProfileApp/AppFont.swift)）
+- **Compose**：テーマのcomposableで`LocalTextStyle`にフォントファミリーを渡し、テストでもそのテーマを使う
+- **SwiftUI**：文字のスタイルを、環境値からフォントを読む1つのmodifierに集める（[`AppFont.swift`](../examples/ios/ProfileApp/AppFont.swift)）
 
-文字サイズは整数にしてください。影は比べないので、テストでは影を切れるようにしておきます。
+文字サイズは整数にしてください。影は比較の対象外なので、テストでは影を描かずに描画できるようにしてください。
 
 ## 2. 描画
 
-画面の名前は両側でそろえます。twinshot は出力ディレクトリの名前で画面を対応付けます。
+画面の名前は両側でそろえます。twinshotは出力ディレクトリの名前で画面を対応付けます。
 
 ### Android
 
-Robolectric で描きます（`android/capture`）。
+Robolectricで描きます（`android/capture`）。
 
 ```kotlin
 @RunWith(AndroidJUnit4::class)
@@ -65,11 +65,11 @@ class CaptureTest {
 }
 ```
 
-`sources` にアプリのソースディレクトリを渡すと、指摘に composable の名前と行が付きます（例：`in Icon (Snacks.kt:121) in Row > IconButton`）。
+`sources`にアプリのソースディレクトリを渡すと、指摘にcomposableの名前と行が付きます（例：`in Icon (Snacks.kt:121) in Row > IconButton`）。
 
 ### iOS
 
-アプリをホストにした単体テストで、`TwinshotCapture` Swift パッケージを使います。テスト用フォントを登録してから描画します。
+アプリをホストにした単体テストで、`TwinshotCapture` Swiftパッケージを使います。テスト用フォントを登録してから描画します。
 
 ```swift
 func testProfile() throws {
@@ -82,7 +82,7 @@ func testProfile() throws {
 }
 ```
 
-テストは環境変数 `SWIFTUI_VIEW_DEBUG=287` を付けて起動します。xcodebuild では `TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287` を設定します。
+テストは環境変数`SWIFTUI_VIEW_DEBUG=287`を付けて起動します。xcodebuildでは`TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287`を設定します。
 
 ## 3. 比べる
 
@@ -98,12 +98,12 @@ twinshot compare captures/android captures/ios --approvals twinshot-approvals --
 | 1 | 未承認の指摘がある、または画面が欠けている |
 | 2 | 入力の誤り、またはツールの異常終了 |
 
-出力先（既定は `twinshot-out/`）に次を書き出します。
+出力先（既定は`twinshot-out/`）に次を書き出します。
 
 - `report.json`：画面ごとの指摘（`findings`）と注記（`notes`）
 - `<画面>.png`：基準、検査対象、異なる画素を並べた画像
 - `findings/<id>.png`：指摘ごとに、該当箇所の基準と検査対象を並べた画像
-- `report.html`（`--html` のとき）：指摘と画像を1ページにまとめたもの
+- `report.html`（`--html`のとき）：指摘と画像を1ページにまとめたもの
 
 ## 4. 承認
 
@@ -112,15 +112,15 @@ twinshot approve captures/android captures/ios \
     --approvals twinshot-approvals --reason "iOS uses its own back chevron"
 ```
 
-未承認の指摘を、両側の切り出し画像と一緒に `twinshot-approvals/` に記録します。これをコミットし、PR でレビューします。`--finding <id>` で指摘を1件ずつ、`--check <種類>` で種類ごとに選べます。
+未承認の指摘を、両側の切り出し画像と一緒に`twinshot-approvals/`に記録します。このディレクトリをコミットし、PRでレビューしてください。`--finding <id>`で指摘を1件ずつ、`--check <種類>`で種類ごとに選べます。
 
 承認は、切り出し画像が変わらない間だけ有効です。同じ場所に後から入った変更は、また指摘されます。
 
-`approve` をコーディングエージェントに実行させないでください。どんな差でも合格にできてしまいます。承認のディレクトリは、CODEOWNERS などで人のレビューを必須にしてください。
+`approve`をコーディングエージェントに実行させないでください。どんな差でも合格にできてしまいます。承認のディレクトリは、CODEOWNERSなどで人のレビューを必須にしてください。
 
 ## 設定
 
-`--config` で `twinshot.toml` を渡せます。
+`--config`で`twinshot.toml`を渡せます。
 
 | 項目 | 既定 | 意味 |
 |---|---|---|

@@ -1,45 +1,45 @@
 > [!CAUTION]
-> INTERNAL (twinshot-dev only): 内部用のメモです。OSS 版（twinshot）へ移行しないでください。
+> INTERNAL (twinshot-dev only): 内部用のメモです。OSS版（twinshot）へ移行しないでください。
 
 # 内部メモ
 
 ## リポジトリの役割
 
-- **twinshot-dev（このリポジトリ、非公開）:** 開発用。日本語で書いてよい。
-- **twinshot（OSS、これから作成）:** 公開版。英語。OK が出たものだけを twinshot-dev から移す。
-- **twinshot-ci-sandbox（非公開）:** CI の部品と例を GitHub 上で確かめる場所。ワークフローと試験用の取得画像だけを置き、`sakusaku3939/twinshot-dev@<ブランチ>` を参照する。確認は必須ではない。
+- **twinshot-dev（このリポジトリ、非公開）**：開発用。日本語で書いてよい。
+- **twinshot（OSS、これから作成）**：公開版。英語。OKが出たものだけをtwinshot-devから移す。
+- **twinshot-ci-sandbox（非公開）**：CIの部品と例をGitHub上で確かめる場所。ワークフローと試験用の取得画像だけを置き、`sakusaku3939/twinshot-dev@<ブランチ>`を参照する。確認は必須ではない。
 
-## OSS 版への移行
+## OSS版への移行
 
-- Git の履歴は持ち込まず、ファイルの内容を写す。
-- `docs/internal/` は移さない。移す前に `INTERNAL (twinshot-dev only)` で検索し、残っていれば止める。
-- ドキュメントを英訳する。OSS 版に `AGENTS.md` は置かない。
+- Gitの履歴は持ち込まず、ファイルの内容を写す。
+- `docs/internal/`は移さない。移す前に`INTERNAL (twinshot-dev only)`で検索し、残っていれば止める。
+- ドキュメントを英訳する。OSS版に`AGENTS.md`は置かない。
 - 不要なファイルは移行のついでに消す。
-- ドキュメントと例の `sakusaku3939/twinshot` という参照は、OSS 版でそのまま正しくなるよう、twinshot-dev でも書き換えずに残している。OSS 版を作るまでは、GitHub の転送で twinshot-dev が使われる。
+- ドキュメントと例の`sakusaku3939/twinshot`という参照は、OSS版でそのまま正しくなるよう、twinshot-devでも書き換えずに残している。OSS版を作るまでは、GitHubの転送でtwinshot-devが使われる。
 
 ## 決めてあること
 
-- CI の部品（`action.yml`）は最小にする（ビルド、比較、成果物）。結果の見せ方と承認は `examples/ci` の例に置く。
-- 画面に差があっても CI は失敗させない。差はコメントで確かめ、意図した差は承認する。
+- CIの部品（`action.yml`）は最小にする（ビルド、比較、成果物）。結果の見せ方と承認は`examples/ci`の例に置く。
+- 画面に差があってもCIは失敗させない。差はコメントで確かめ、意図した差は承認する。
 - 承認はコーディングエージェントにさせない。
-- GitHub Pages の例は、このリポジトリでは有効にしていない（非公開リポジトリでもページは公開になるため）。
+- GitHub Pagesの例は、このリポジトリでは有効にしていない（非公開リポジトリでもページは公開になるため）。
 
 ## 経緯
 
-- 比較のコマンドは Python で書いたものを Kotlin（JVM）に移した。`jvm/core/src/test/resources/corpus/` は、Python 版のテストが比べた画面の組を、Python 版の結果ごと記録したもの。移植ではすべての組で同じ結果になることを確かめた。
-- Pillow 13 の縮小（BOX）は、縦の縮小量が横の2倍を超えると縦方向から処理し、丸めが変わる。Kotlin 版はこの順序に合わせている。
-- Linux の JDK は文字の描画にシステムの FreeType・HarfBuzz を使い、最小構成の環境では描けない。そのため比較画像のラベルは、あらかじめ描いた文字の画像（`glyphs.png`）を貼っている。
+- 比較のコマンドはPythonで書いたものをKotlin（JVM）に移した。`jvm/core/src/test/resources/corpus/`は、Python版のテストが比べた画面の組を、Python版の結果ごと記録したもの。移植ではすべての組で同じ結果になることを確かめた。
+- Pillow 13の縮小（BOX）は、縦の縮小量が横の2倍を超えると縦方向から処理し、丸めが変わる。Kotlin版はこの順序に合わせている。
+- LinuxのJDKは文字の描画にシステムのFreeType、HarfBuzzを使い、最小構成の環境では描けない。そのため比較画像のラベルは、あらかじめ描いた文字の画像（`glyphs.png`）を貼っている。
 
 ## 検証した画面
 
 - サンプルのプロフィール画面（[`examples/`](../../examples/)）
-- Jetsnack（android/compose-samples）のホーム画面と、その SwiftUI 移植版（ライト、ダーク、日本語の文言）
-- AI に Jetsnack の Cart・SnackDetail を SwiftUI へ移植させ、指摘だけで直させた試験
+- Jetsnack（android/compose-samples）のホーム画面と、そのSwiftUI移植版（ライト、ダーク、日本語の文言）
+- AIにJetsnackのCart、SnackDetailをSwiftUIへ移植させ、指摘だけで直させた試験
 - 両プラットフォームで描いた日本語のテスト画面（下記）
 
 ### 日本語のテスト画面
 
-Noto Sans Twinshot JP を使い、両プラットフォームで描画しました（この例のコードには含まれません）。両側とも同じデザインなので、指摘0件が正しい結果です。
+Noto Sans Twinshot JPを使い、両プラットフォームで描画しました（この例のコードには含まれません）。両側とも同じデザインなので、指摘0件が正しい結果です。
 
 | 画面 | 指摘（両方向） |
 |---|---|
