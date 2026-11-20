@@ -35,8 +35,6 @@ JDK 17以上が必要です。
 3. **比べる**：Gradleプラグインの`twinshotCompare`タスクか、`twinshot compare`コマンドで比べます。
 4. **承認**：意図した差は`twinshot approve`で記録し、コミットしてレビューします。
 
-詳しくは[使い方](docs/usage.md)を参照してください。
-
 ## ドキュメント
 
 - [使い方](docs/usage.md)：準備、描画、比較、承認、設定、出力

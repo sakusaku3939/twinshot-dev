@@ -24,7 +24,6 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 3. テストが出力先とフォントの場所を受け取れるようにする。
    - Android：Gradleのプロパティ`twinshotOut`、`twinshotFonts`を、テストのシステムプロパティに渡す（[例](../examples/android/app/build.gradle.kts)）
    - iOS：環境変数`TEST_RUNNER_TWINSHOT_OUT`、`TEST_RUNNER_TWINSHOT_FONTS`（テストの中では`TWINSHOT_OUT`、`TWINSHOT_FONTS`）
-4. 承認を使う場合は、`twinshot-approvals/`をコミットする。
 
 テスト用フォントとスクリプトは、`uses: sakusaku3939/twinshot/examples/ci@<版>`の出力`fonts`、`scripts`から使います。版は比較の`uses: sakusaku3939/twinshot@<版>`とそろえてください。
 
