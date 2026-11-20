@@ -1,4 +1,7 @@
-# 制限事項
+> [!CAUTION]
+> INTERNAL (twinshot-dev only): 内部用のメモです。OSS 版（twinshot）へ移行しないでください。
+
+# 制限事項（詳細）
 
 ## フォントと描画
 
@@ -12,7 +15,7 @@
 ## iOSの内部API
 
 - iOSの文字の取得は、SwiftUIの内部API（view-debug）に依存しています。確認したのはiOS 26.5です。
-- 標準部品はUIKitのクラスで探しますが、この対応はAppleが保証していません。iOSの更新で変わると、[`NativeControlsTests`](../ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift)が失敗します。
+- 標準部品はUIKitのクラスで探しますが、この対応はAppleが保証していません。iOSの更新で変わると、[`NativeControlsTests`](../../ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift)が失敗します。
 - メニュー形式の選択（`.pickerStyle(.menu)`）とGaugeは見つけられず、画素で比べます。
 - UIKitが描くナビゲーションタイトルは文字として取れないので、画素で比べます。
 

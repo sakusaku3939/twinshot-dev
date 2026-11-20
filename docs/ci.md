@@ -5,7 +5,7 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 ## 構成
 
 1. **描画（`twinshot-capture.yml`）**：AndroidはLinux上のRobolectric、iOSはmacOSのシミュレータで描画し、成果物`captures-android`、`captures-ios`として保存します。
-2. **比較（`action.yml`）**：twinshotをビルドして比べ、結果を成果物として保存します。画面に差があってもステップは失敗しません。失敗するのは、入力の誤りなどで比べられなかったときだけです。
+2. **比較（`action.yml`）**：twinshotをビルドして比べ、結果を成果物として保存します。ステップが失敗するのは、入力の誤りなどで比べられなかったときだけです。
 3. **表示**：結果の見せ方は例から選びます。
 
 | 例 | PRでの見え方 | 必要な権限 |
@@ -26,7 +26,7 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
    - iOS：環境変数`TEST_RUNNER_TWINSHOT_OUT`、`TEST_RUNNER_TWINSHOT_FONTS`（テストの中では`TWINSHOT_OUT`、`TWINSHOT_FONTS`）
 4. 承認を使う場合は、`twinshot-approvals/`をコミットする。
 
-テスト用フォントとスクリプトは、`uses: sakusaku3939/twinshot/examples/ci@<版>`の出力`fonts`、`scripts`から使います。twinshotのリポジトリを取り出す必要はありません。版は比較の`uses: sakusaku3939/twinshot@<版>`とそろえてください。
+テスト用フォントとスクリプトは、`uses: sakusaku3939/twinshot/examples/ci@<版>`の出力`fonts`、`scripts`から使います。版は比較の`uses: sakusaku3939/twinshot@<版>`とそろえてください。
 
 ## コメントからの承認
 

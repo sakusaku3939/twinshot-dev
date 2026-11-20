@@ -17,6 +17,10 @@
 - 不要なファイルは移行のついでに消す。
 - ドキュメントと例の`sakusaku3939/twinshot`という参照は、OSS版でそのまま正しくなるよう、twinshot-devでも書き換えずに残している。OSS版を作るまでは、GitHubの転送でtwinshot-devが使われる。
 
+## 制限事項
+
+細かい制限事項は [limitations.md](limitations.md) にまとめた。公開文書には載せていない。
+
 ## 決めてあること
 
 - CIの部品（`action.yml`）は最小にする（ビルド、比較、成果物）。結果の見せ方と承認は`examples/ci`の例に置く。
