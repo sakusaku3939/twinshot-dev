@@ -164,16 +164,20 @@ object Report {
     private const val FINDING_PANEL_WIDTH = 400.0
     private const val FINDING_MAX_ZOOM = 3.0
 
-    /** Where the image of a finding is written, relative to the report directory; null when it has no region. */
-    fun findingImage(finding: Finding): String? = if (finding.base == null && finding.target == null) null else "findings/${finding.id}.png"
+    /** Findings get an image while they have a region, up to this many per screen (pull request comments list 50). */
+    private const val FINDING_IMAGES_PER_SCREEN = 50
+
+    /** The open findings that get an image, with its path relative to the report directory. */
+    fun findingImages(findings: List<Finding>): Map<Finding, String> =
+        findings.filter { !it.approved && (it.base != null || it.target != null) }.take(FINDING_IMAGES_PER_SCREEN)
+            .associateWith { "findings/${it.id}.png" }
 
     /**
      * One image per open finding, for reviewing it: the region around it on the base and on the target, side
      * by side and enlarged, with the finding's rectangle in red. Without the masks of the screen image.
      */
     fun writeFindingImages(result: Result, outDir: File) {
-        for (finding in result.openFindings) {
-            val path = findingImage(finding) ?: continue
+        for ((finding, path) in findingImages(result.findings)) {
             val baseRect = finding.base ?: finding.target ?: continue
             val targetRect = finding.target ?: baseRect
             val panels = listOf(
@@ -249,8 +253,9 @@ img.finding { border: none; margin: 4px 0 12px; }
             "<h2><span class=\"status ${status.lowercase()}\">$status</span> ${escape(r.name)}</h2>",
             "<p class=\"meta\">${escape(r.base)} → ${escape(r.target)}: ${counts(r)}</p>",
         )
+        val images = findingImages(r.findings)
         val items = r.findings.map {
-            val image = if (it.approved) null else findingImage(it)
+            val image = images[it]
             "<li class=\"${if (it.approved) "approved" else ""}\"><span class=\"check\">[${escape(it.check.id)}]</span> " +
                 "${escape(it.message)}${if (it.approved) " (approved)" else ""}" +
                 (image?.let { path -> "<br><img class=\"finding\" src=\"${escape(path)}\" alt=\"\">" } ?: "") + "</li>"

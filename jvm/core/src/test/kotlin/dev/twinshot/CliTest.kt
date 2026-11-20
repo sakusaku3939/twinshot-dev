@@ -164,4 +164,24 @@ class CliTest {
             .getValue("screens").jsonArray[0].jsonObject.getValue("findings").jsonArray.map { it.jsonObject }
         assertEquals(listOf(chosen), after.filter { it["approved"]?.jsonPrimitive?.content == "true" }.map { it.getValue("id").jsonPrimitive.content })
     }
+
+    @Test
+    fun findingsWithTheSameLabelGetDifferentIds() {
+        // Two missing switches are both labelled "switch".
+        val findings = List(2) { Finding(Check.CONTROL_MISSING, "switch", "switch is not in the target", Rect(0.0, 0.0, 1.0, 1.0), null) } +
+            Finding(Check.PIXELS, "area at (0, 0) 1x1", "differs", null, null)
+        assignIds("screen", findings)
+        assertEquals(3, findings.map { it.id }.toSet().size)
+        val again = List(1) { Finding(Check.CONTROL_MISSING, "switch", "switch is not in the target", Rect(0.0, 0.0, 1.0, 1.0), null) }
+        assignIds("screen", again)
+        assertEquals(findings[0].id, again[0].id, "the first keeps the plain id")
+    }
+
+    @Test
+    fun approvingAnUnknownIdIsAnErrorAndRecordsNothing() {
+        val (a, b) = pair("screen", case = "017")
+        val approvals = File(a.parentFile, "approvals")
+        assertEquals(2, runCli(listOf("approve", a.path, b.path, "--approvals", approvals.path, "--reason", "test", "--finding", "0000000000")))
+        assertFalse(File(approvals, Approvals.FILE).exists())
+    }
 }

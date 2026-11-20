@@ -45,7 +45,9 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           out=$(dirname "$REPORT")
-          mkdir -p "$RUNNER_TEMP/images" && cp "$out"/*.png "$RUNNER_TEMP/images/"
+          # The screen images and findings/ (none when no screen was compared, e.g. all are missing).
+          mkdir -p "$RUNNER_TEMP/images"
+          find "$out" -maxdepth 1 -name '*.png' -exec cp {} "$RUNNER_TEMP/images/" \;
           if [ -d "$out/findings" ]; then cp -R "$out/findings" "$RUNNER_TEMP/images/"; fi
           sha=$(.twinshot/examples/ci/scripts/push-dir.sh twinshot-images "pr-$PR" "$RUNNER_TEMP/images" | tail -1)
           jq -r -L .twinshot/examples/ci/scripts --arg marker twinshot-approve --arg run "$GITHUB_RUN_ID" \

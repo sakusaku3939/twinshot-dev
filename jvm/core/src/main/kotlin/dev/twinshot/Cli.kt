@@ -114,7 +114,9 @@ private fun approveCommand(args: Args): Int {
     val ids = args.many("--finding").toSet()
     val reason = requireNotNull(args.one("--reason"))
     var count = 0
+    val known = HashSet<String>()
     compareScreens(args, tol) { result ->
+        result.findings.mapNotNullTo(known) { it.id }
         approvals.apply(result)
         for (finding in approvals.approve(result, reason) { (checks.isEmpty() || it.check.id in checks) && (ids.isEmpty() || it.id in ids) }) {
             println("approved ${result.name} [${finding.check.id}] ${finding.message}")
@@ -122,6 +124,10 @@ private fun approveCommand(args: Args): Int {
         }
         ScreenReport.of(result)
     }
+    // An id that is no finding at all is a mistake (mistyped, or from another comparison): record nothing.
+    // Ids of findings already approved are fine; they are simply not approved again.
+    val unknown = ids - known
+    if (unknown.isNotEmpty()) throw IllegalArgumentException("no finding has the id(s) ${unknown.sorted().joinToString(", ")}; nothing was approved")
     approvals.save()
     println("$count finding(s) approved in ${File(directory, Approvals.FILE)}")
     return 0

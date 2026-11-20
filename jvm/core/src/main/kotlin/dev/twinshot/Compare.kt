@@ -161,10 +161,20 @@ class Finding(
     var id: String? = null,
 )
 
-/** The id of a finding on [screen]: the first 10 hex digits of SHA-256 over the screen, check and label. */
-fun findingId(screen: String, check: Check, label: String): String =
-    java.security.MessageDigest.getInstance("SHA-256").digest("$screen\u0000${check.id}\u0000$label".toByteArray())
-        .joinToString("") { "%02x".format(it) }.take(10)
+/**
+ * Gives each finding of [screen] its id: the first 10 hex digits of SHA-256 over the screen, check and label.
+ * Findings with the same check and label (two missing switches are both "switch") are told apart by their
+ * order, which then joins the hash; the first keeps the plain id.
+ */
+fun assignIds(screen: String, findings: List<Finding>) {
+    val seen = HashMap<Pair<Check, String>, Int>()
+    for (finding in findings) {
+        val n = seen.getOrDefault(finding.check to finding.label, 0)
+        seen[finding.check to finding.label] = n + 1
+        val key = "$screen\u0000${finding.check.id}\u0000${finding.label}" + (if (n > 0) "\u0000$n" else "")
+        finding.id = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }.take(10)
+    }
+}
 
 /** Shares of the screen compared as pixels, masked as text and masked as platform controls. */
 @Serializable
@@ -307,7 +317,7 @@ fun compare(baseCapture: Capture, targetCapture: Capture, tol: Tolerance): Resul
             "rendering is ${target.rgb.width}x${target.rgb.height} px instead of ${base.rgb.width}x${base.rgb.height} px",
             null, null,
         )
-        finding.id = findingId(baseCapture.name, finding.check, finding.label)
+        assignIds(baseCapture.name, listOf(finding))
         return Result(baseCapture.name, base, target, target, listOf(finding), ByteArray(base.height * base.width), Mask(base.height, base.width))
     }
     // Pass/fail comes from the screens as they are. Row alignment only runs for a failing screen, to explain where vertical space differs.
@@ -353,7 +363,7 @@ private fun compareRows(name: String, base: Side, original: Side, rows: IntArray
     findings += text.findings
     findings += controlFindings(base, target, tol)
     if (baseMasked != null) for (finding in findings) finding.target = unwarp(finding.target, rows, scale)
-    for (finding in findings) finding.id = findingId(name, finding.check, finding.label)
+    assignIds(name, findings)
     return Result(name, base, original, target, findings, logicalMask, toLogical(bad, scale), notes)
 }
 
