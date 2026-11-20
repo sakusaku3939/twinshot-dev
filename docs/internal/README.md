@@ -7,7 +7,7 @@
 
 - **twinshot-dev（このリポジトリ、非公開）**：開発用。日本語で書いてよい。
 - **twinshot（OSS、これから作成）**：公開版。英語。OKが出たものだけをtwinshot-devから移す。
-- **twinshot-ci-sandbox（非公開）**：CIの部品と例をGitHub上で確かめる場所。ワークフローと試験用の取得画像だけを置き、`sakusaku3939/twinshot-dev@<ブランチ>`を参照する。確認は必須ではない。
+- **twinshot-ci-sandbox（非公開）**：CIの部品と例をGitHub上で確かめる場所。ワークフローと試験用の取得画像だけを置き、`sakusaku3939/twinshot-dev@<ブランチ>`を参照する。確認は必須ではない。twinshot-dev は非公開なので、Settings > Actions > General > Access で同じ所有者のリポジトリからのアクセスを許可している（sandbox が `uses:` で部品を取得するため）。
 
 ## OSS版への移行
 

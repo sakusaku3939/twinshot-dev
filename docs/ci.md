@@ -50,7 +50,3 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 | `artifact-name` | `twinshot-report` | 成果物の名前 |
 
 出力は`passed`（すべて承認済みなら`"true"`）、`report`（`report.json`の場所）、`artifact-url`です。
-
-## 非公開リポジトリから使う場合
-
-twinshotのリポジトリのSettings > Actions > General > Accessで、同じ所有者のリポジトリからのアクセスを許可してください。
