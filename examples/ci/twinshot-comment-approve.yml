@@ -1,0 +1,50 @@
+# Comments the result with each differing screen's findings as a checklist: ticking a finding approves it
+# (twinshot-approve.yml commits the approval). Use with twinshot-approve.yml.
+# Needs .github/workflows/twinshot-capture.yml. See README.md in this directory.
+name: twinshot
+
+on:
+  pull_request:
+
+jobs:
+  capture:
+    uses: ./.github/workflows/twinshot-capture.yml
+  compare:
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4  # for twinshot-approvals and twinshot.toml
+      - uses: actions/checkout@v4
+        with:
+          repository: sakusaku3939/twinshot
+          ref: main
+          path: .twinshot
+      - uses: actions/download-artifact@v4
+        with:
+          name: captures-android
+          path: captures/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: captures-ios
+          path: captures/ios
+      - id: twinshot
+        uses: ./.twinshot
+        with:
+          base: captures/android
+          target: captures/ios
+          approvals: twinshot-approvals  # remove if you have no approvals yet
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPORT: ${{ steps.twinshot.outputs.report }}
+          ARTIFACT_URL: ${{ steps.twinshot.outputs.artifact-url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -r -L .twinshot/examples/ci/scripts --arg marker twinshot-approve --arg run "$GITHUB_RUN_ID" \
+            --arg links "[report with images]($ARTIFACT_URL) (download, open \`report.html\`) · [workflow run]($RUN_URL)" \
+            -f .twinshot/examples/ci/scripts/approvable.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
+          .twinshot/examples/ci/scripts/comment.sh "$PR" twinshot-approve "$RUNNER_TEMP/comment.md"

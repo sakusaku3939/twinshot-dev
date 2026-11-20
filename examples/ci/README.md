@@ -14,12 +14,28 @@ twinshot の CI 用の部品（リポジトリ直下の `action.yml`）がする
 | `twinshot-comment.yml` | コメントに結果の表と、差のある画面ごとの指摘の表（折りたたみ） | 同上 | `pull-requests: write` |
 | `twinshot-comment-images.yml` | 上に加え、折りたたみの中に比較画像を表で貼る | コメントで見られる（ブランチ `twinshot-images` に置く） | `contents: write`、`pull-requests: write` |
 | `twinshot-branch-report.yml` | コメントに結果の表と、レポートへのリンク | ブランチ `twinshot-reports` の `pr-<番号>/README.md` を GitHub 上で開く | `contents: write`、`pull-requests: write` |
+| `twinshot-comment-approve.yml` と `twinshot-approve.yml` | コメントの指摘がチェックボックスになり、チェックを入れると承認される（下記） | 成果物の zip | `contents: write`、`pull-requests: write`、`actions: read` |
 | `twinshot-pages.yml` | コメントに結果の表と、レポートへのリンク | GitHub Pages で `report.html` をそのまま開く | `contents: write`、`pull-requests: write`、Pages の設定 |
 
 - コメントは1件で、実行のたびに書き換えます（本文の先頭の `<!-- twinshot -->` で見分けます）。複数の例を併用するときは、`comment.sh` と jq に渡す印を別々にしてください。
 - 画像やレポートをブランチに置く例では、`twinshot-cleanup.yml` も入れてください。PR を閉じたときに、その PR の `pr-<番号>/` を消します。消した後もブランチの履歴には残るので、大きくなったらブランチごと削除して作り直してください。
 - コメントの画像は、リポジトリの閲覧権限を持つ人にだけ表示されます（非公開リポジトリでも、メンバーには表示されます）。
 - GitHub Pages のサイトは、GitHub Enterprise Cloud の非公開 Pages を除き、リポジトリが非公開でも誰でも見られます。また、非公開リポジトリで Pages を使うには有料プランが必要です。
+
+## コメントから承認する
+
+`twinshot-comment-approve.yml` は、差のある画面の指摘をチェックボックスの一覧にしてコメントします。チェックを入れるとコメントが編集され、`twinshot-approve.yml` が次のことをします。
+
+1. チェックを入れた人が、リポジトリへの書き込み権限を持つ人かを確かめる（ボットや権限のない人の操作は無視する）
+2. 比べたときの取得結果を成果物から取ってきて、チェックの付いた指摘を `twinshot approve --finding <ID>` で承認する。理由には「Approved by @チェックした人 in #PR番号」と記録する
+3. `twinshot-approvals/` を PR のブランチにコミットし、承認を反映してもう一度比べ、コメントを書き換える
+
+承認の記録は PR の差分に入るので、何を承認したかはレビューで確かめられます。注意点は次のとおりです。
+
+- GitHub は `issue_comment` のワークフローを既定のブランチから動かすので、`twinshot-approve.yml` はマージされてから働きます。
+- ワークフローのトークンで push したコミットでは、ほかのワークフローは起動しません。承認のコミットでもチェックを動かす必要があるなら、もう一度 push するか、チェックアウトに GitHub App のトークンを使ってください。
+- フォークからの PR はブランチに書き込めないので、この方法では承認できません。コマンドラインで承認してください。
+- 1画面で50件を超える指摘は一覧に載らないので、コマンドラインで承認してください。
 
 ## スクリプト
 
@@ -29,6 +45,7 @@ twinshot の CI 用の部品（リポジトリ直下の `action.yml`）がする
 | `scripts/summary.jq` | `twinshot-comment.yml` のコメント |
 | `scripts/images.jq` | `twinshot-comment-images.yml` のコメント（画像を表に貼る） |
 | `scripts/report-md.jq` | `twinshot-branch-report.yml` の `README.md` |
+| `scripts/approvable.jq` | `twinshot-comment-approve.yml` のコメント（指摘のチェックボックスの一覧） |
 | `scripts/brief.jq` | 詳細を別の場所に置く例の、短いコメント |
 | `scripts/comment.sh` | PR のコメントを書き込む、または書き換える |
 | `scripts/push-dir.sh` | ブランチのあるディレクトリを置き換えて push する（ブランチがなければ履歴なしで作る。ほかのジョブと同時に push したときはやり直す） |

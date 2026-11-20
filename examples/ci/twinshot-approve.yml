@@ -1,0 +1,106 @@
+# Approves the findings someone ticks in the comment of twinshot-comment-approve.yml: records them with
+# `twinshot approve`, commits the approvals to the pull request's branch, compares again and updates the
+# comment. Only people with write access can approve; ticks by others and by bots are ignored.
+#
+# GitHub runs issue_comment workflows from the default branch, so this file takes effect once it is merged.
+# Commits pushed with the workflow's token do not start other workflows: push again, or use a GitHub App
+# token for the checkout, if checks must run on the approval commit. Pull requests from forks cannot be
+# approved this way (the branch is not writable); use the command line there.
+name: twinshot approve
+
+on:
+  issue_comment:
+    types: [edited]
+
+concurrency:
+  group: twinshot-approve-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    if: >
+      github.event.issue.pull_request &&
+      github.event.sender.type == 'User' &&
+      startsWith(github.event.comment.body, '<!-- twinshot-approve -->')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # commits the approvals
+      pull-requests: write
+      actions: read  # downloads the captures of the compared run
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.issue.number }}
+      SENDER: ${{ github.event.sender.login }}
+    steps:
+      - name: Read the ticked findings
+        id: ticked
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          ids=$(printf '%s\n' "$BODY" | sed -nE 's/^- \[[xX]\] .*<!-- twinshot-finding: ([0-9a-f]+) -->$/\1/p' | sort -u | tr '\n' ' ')
+          run=$(printf '%s\n' "$BODY" | sed -nE 's/^<!-- twinshot-run: ([0-9]+) -->$/\1/p')
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Check who approves and where
+        if: steps.ticked.outputs.ids != ''
+        id: pr
+        run: |
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$SENDER/permission" --jq .permission)
+          case "$permission" in
+            admin|maintain|write) ;;
+            *) echo "::error::@$SENDER cannot approve (permission: $permission)"; exit 1 ;;
+          esac
+          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.head.repo.full_name + " " + .head.ref')
+          [ "${head% *}" = "$GITHUB_REPOSITORY" ] || { echo "::error::the branch of a fork cannot be written; approve with the command line"; exit 1; }
+          echo "branch=${head#* }" >> "$GITHUB_OUTPUT"
+      - if: steps.ticked.outputs.ids != ''
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.branch }}
+      - if: steps.ticked.outputs.ids != ''
+        uses: actions/checkout@v4
+        with:
+          repository: sakusaku3939/twinshot
+          ref: main
+          path: .twinshot
+      - name: Approve
+        if: steps.ticked.outputs.ids != ''
+        env:
+          RUN: ${{ steps.ticked.outputs.run }}
+          IDS: ${{ steps.ticked.outputs.ids }}
+        run: |
+          gh run download "$RUN" -n captures-android -D "$RUNNER_TEMP/captures/android"
+          gh run download "$RUN" -n captures-ios -D "$RUNNER_TEMP/captures/ios"
+          .twinshot/jvm/gradlew -p .twinshot/jvm --quiet :twinshot-core:installDist
+          args=()
+          read -ra ids <<< "$IDS"
+          for id in "${ids[@]}"; do args+=(--finding "$id"); done
+          .twinshot/jvm/core/build/install/twinshot/bin/twinshot approve "$RUNNER_TEMP/captures/android" "$RUNNER_TEMP/captures/ios" \
+            --approvals twinshot-approvals --reason "Approved by @$SENDER in #$PR" "${args[@]}"
+          git add twinshot-approvals
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "twinshot: approve ${#ids[@]} finding(s) (by @$SENDER)"
+            git push --quiet
+          fi
+      - name: Compare again
+        if: steps.ticked.outputs.ids != ''
+        id: twinshot
+        uses: ./.twinshot
+        with:
+          base: ${{ runner.temp }}/captures/android
+          target: ${{ runner.temp }}/captures/ios
+          approvals: twinshot-approvals
+          artifact-name: twinshot-report-approved
+      - name: Update the comment
+        if: steps.ticked.outputs.ids != ''
+        env:
+          REPORT: ${{ steps.twinshot.outputs.report }}
+          ARTIFACT_URL: ${{ steps.twinshot.outputs.artifact-url }}
+          RUN: ${{ steps.ticked.outputs.run }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -r -L .twinshot/examples/ci/scripts --arg marker twinshot-approve --arg run "$RUN" \
+            --arg links "[report with images]($ARTIFACT_URL) (download, open \`report.html\`) · [workflow run]($RUN_URL) · approved by @$SENDER" \
+            -f .twinshot/examples/ci/scripts/approvable.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
+          .twinshot/examples/ci/scripts/comment.sh "$PR" twinshot-approve "$RUNNER_TEMP/comment.md"
