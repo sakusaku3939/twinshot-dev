@@ -1,0 +1,53 @@
+# Keeps the report in the branch "twinshot-reports" (pr-<number>/) as README.md with the images, which
+# GitHub shows as a page; comments a short result linking to it. twinshot-cleanup.yml removes it.
+# Needs .github/workflows/twinshot-capture.yml. See README.md in this directory.
+name: twinshot
+
+on:
+  pull_request:
+
+jobs:
+  capture:
+    uses: ./.github/workflows/twinshot-capture.yml
+  compare:
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # pushes the report to the branch twinshot-reports
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4  # for twinshot-approvals and twinshot.toml
+      - uses: actions/checkout@v4
+        with:
+          repository: sakusaku3939/twinshot
+          ref: main
+          path: .twinshot
+      - uses: actions/download-artifact@v4
+        with:
+          name: captures-android
+          path: captures/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: captures-ios
+          path: captures/ios
+      - id: twinshot
+        uses: ./.twinshot
+        with:
+          base: captures/android
+          target: captures/ios
+          approvals: twinshot-approvals  # remove if you have no approvals yet
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPORT: ${{ steps.twinshot.outputs.report }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          out=$(dirname "$REPORT")
+          jq -r -L .twinshot/examples/ci/scripts --arg title "twinshot: pull request #$PR" --arg links "[workflow run]($RUN_URL)" \
+            -f .twinshot/examples/ci/scripts/report-md.jq "$REPORT" > "$out/README.md"
+          sha=$(.twinshot/examples/ci/scripts/push-dir.sh twinshot-reports "pr-$PR" "$out" | tail -1)
+          page="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$sha/pr-$PR/README.md"
+          jq -r -L .twinshot/examples/ci/scripts --arg marker twinshot --arg links "[report with images]($page) · [workflow run]($RUN_URL)" \
+            -f .twinshot/examples/ci/scripts/brief.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
+          .twinshot/examples/ci/scripts/comment.sh "$PR" twinshot "$RUNNER_TEMP/comment.md"

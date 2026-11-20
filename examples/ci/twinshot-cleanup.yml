@@ -1,0 +1,28 @@
+# Removes a pull request's images and reports from the branches the other examples push to, when the
+# pull request is closed. Keep the branches you use.
+name: twinshot cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: sakusaku3939/twinshot
+          ref: main
+          path: .twinshot
+      - env:
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          for branch in twinshot-images twinshot-reports gh-pages; do
+            if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+              .twinshot/examples/ci/scripts/push-dir.sh "$branch" "pr-$PR" > /dev/null
+            fi
+          done
