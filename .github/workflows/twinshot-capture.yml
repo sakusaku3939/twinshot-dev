@@ -1,0 +1,19 @@
+# Trial stand-in for examples/ci/twinshot-capture.yml: uploads committed captures.
+name: twinshot capture
+
+on:
+  workflow_call:
+
+jobs:
+  captures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captures-android
+          path: trial/captures/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captures-ios
+          path: trial/captures/ios

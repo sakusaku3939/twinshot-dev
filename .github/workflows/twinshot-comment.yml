@@ -1,0 +1,50 @@
+# Comments the result on the pull request: the screens, and each differing screen's findings in a table.
+# Needs .github/workflows/twinshot-capture.yml. See README.md in this directory.
+name: twinshot (comment)
+
+on:
+  pull_request:
+
+jobs:
+  capture:
+    uses: ./.github/workflows/twinshot-capture.yml
+  compare:
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4  # for twinshot-approvals and twinshot.toml
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.head_ref }}
+          path: .twinshot
+      - uses: actions/download-artifact@v4
+        with:
+          name: captures-android
+          path: captures/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: captures-ios
+          path: captures/ios
+      - id: twinshot
+        uses: ./.twinshot
+        with:
+          base: captures/android
+          target: captures/ios
+          approvals: twinshot-approvals  # remove if you have no approvals yet
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPORT: ${{ steps.twinshot.outputs.report }}
+          ARTIFACT_URL: ${{ steps.twinshot.outputs.artifact-url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -r -L .twinshot/examples/ci/scripts --arg marker twinshot-comment \
+            --arg links "[report with images]($ARTIFACT_URL) (download, open \`report.html\`) · [workflow run]($RUN_URL)" \
+            -f .twinshot/examples/ci/scripts/summary.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
+          cat "$RUNNER_TEMP/comment.md" >> "$GITHUB_STEP_SUMMARY"
+          .twinshot/examples/ci/scripts/comment.sh "$PR" twinshot-comment "$RUNNER_TEMP/comment.md"
