@@ -96,6 +96,7 @@ private fun compareCommand(args: Args): Int {
     val compared = compareScreens(args, tol) { result ->
         approvals?.apply(result)
         Report.writeImage(result, File(out, "${result.name}.png"))
+        Report.writeFindingImages(result, out)
         ScreenReport.of(result).also { screen -> Report.summary(screen).forEach(::println) }
     }
     val run = Run(compared.screens, compared.missing, compared.extra, approvals?.stale().orEmpty())

@@ -39,6 +39,17 @@ def image_table($images):
   "|:-:|",
   "| <img src=\"\($images)/\(.name | @uri).png?raw=true\" alt=\"\(.name | cell)\" width=\"100%\"> |";
 
+# One open finding as a Markdown list item: the check, where, and how it differs, with its image (the
+# region on both sides, findings/<id>.png in the report) underneath. $box is "" or "[ ] " (a checkbox);
+# $query follows the image URL ("?raw=true" for images shown from a branch in comments, "" in Markdown files).
+def finding_item($images; $box; $query):
+  "- \($box)`\(.check)` \(.label) — \(difference | gsub("(?<c>#[0-9A-F]{6})"; "`\(.c)`"))\(if $box != "" then " <!-- twinshot-finding: \(.id) -->" else "" end)",
+  (if (.base != null or .target != null) then "  <br><img src=\"\($images)/findings/\(.id).png\($query)\" alt=\"\(.check)\">" else empty end);
+
+# The whole screen image, folded away (the findings come first).
+def whole_screen($images):
+  "<details><summary>Whole screen</summary>", "", image_table($images), "", "</details>";
+
 def stale_approvals:
   if (.stale_approvals | length) > 0
   then "", "Approvals no longer used: " + (.stale_approvals | map("\(.screen) `\(.check)` \(.label | cell)") | join(", "))

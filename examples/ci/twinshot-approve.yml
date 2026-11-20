@@ -99,7 +99,9 @@ jobs:
           RUN: ${{ steps.ticked.outputs.run }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          mkdir -p "$RUNNER_TEMP/images" && cp "$(dirname "$REPORT")"/*.png "$RUNNER_TEMP/images/"
+          out=$(dirname "$REPORT")
+          mkdir -p "$RUNNER_TEMP/images" && cp "$out"/*.png "$RUNNER_TEMP/images/"
+          if [ -d "$out/findings" ]; then cp -R "$out/findings" "$RUNNER_TEMP/images/"; fi
           sha=$(.twinshot/examples/ci/scripts/push-dir.sh twinshot-images "pr-$PR" "$RUNNER_TEMP/images" | tail -1)
           jq -r -L .twinshot/examples/ci/scripts --arg marker twinshot-approve --arg run "$RUN" \
             --arg images "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$sha/pr-$PR" --arg links "[workflow run]($RUN_URL) · approved by @$SENDER" \
