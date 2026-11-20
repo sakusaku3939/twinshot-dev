@@ -1,3 +1,11 @@
+pluginManagement {
+    // Maven Central first: the Gradle Plugin Portal only mirrors the Kotlin plugin's dependencies, and its mirror has failed to serve them in CI.
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
 rootProject.name = "twinshot"
 
 dependencyResolutionManagement {
