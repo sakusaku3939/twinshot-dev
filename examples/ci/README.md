@@ -39,6 +39,7 @@ twinshot の CI 用の部品（リポジトリ直下の `action.yml`）がする
 
 | ファイル | 内容 |
 |---|---|
+| `action.yml` | スクリプトの場所（出力 `scripts`）とテスト用フォントの場所（出力 `fonts`）を出す、小さな部品 |
 | `scripts/common.jq` | 見出し、画面の表、指摘の表など、Markdown の共通部分 |
 | `scripts/images.jq` | `twinshot-comment-images.yml` のコメント（画像を表に貼る） |
 | `scripts/report-md.jq` | `twinshot-branch-report.yml` の `README.md` |
@@ -47,4 +48,4 @@ twinshot の CI 用の部品（リポジトリ直下の `action.yml`）がする
 | `scripts/comment.sh` | PR のコメントを書き込む、または書き換える |
 | `scripts/push-dir.sh` | ブランチのあるディレクトリを置き換えて push する（ブランチがなければ履歴なしで作る。ほかのジョブと同時に push したときはやり直す） |
 
-例のワークフローは、twinshot のリポジトリを `.twinshot` に取り出し、そこから CI 用の部品とスクリプトを使います。取り出す版（`ref`）を固定すると、表示が勝手に変わりません。
+例のワークフローは、twinshot のリポジトリを取り出さずに使います。比較は CI 用の部品（`uses: sakusaku3939/twinshot@main`）、スクリプトとテスト用フォントは `examples/ci/action.yml`（`uses: sakusaku3939/twinshot/examples/ci@main`）が出力する場所から使います。GitHub は部品を使うときにリポジトリ全体を取得するので、フォントもそこにあります。版（`@` の後）は両方そろえて固定すると、表示が勝手に変わりません。

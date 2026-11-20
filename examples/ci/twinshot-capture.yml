@@ -11,20 +11,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: sakusaku3939/twinshot
-          ref: main  # pin the same ref as the compare step
-          path: .twinshot
+      - id: files  # the shared test fonts; pin the same ref as the compare step
+        uses: sakusaku3939/twinshot/examples/ci@main
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       # Adjust: the module and the test classes that call Twinshot.capture.
-      - run: >
+      - env:
+          FONTS: ${{ steps.files.outputs.fonts }}
+        run: >
           ./gradlew :app:testDebugUnitTest --tests '*CaptureTest*'
           -PtwinshotOut="$PWD/captures/android"
-          -PtwinshotFonts="$PWD/.twinshot/fonts"
+          -PtwinshotFonts="$FONTS"
       - uses: actions/upload-artifact@v4
         with:
           name: captures-android
@@ -34,11 +33,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: sakusaku3939/twinshot
-          ref: main  # pin the same ref as the compare step
-          path: .twinshot
+      - id: files  # the shared test fonts; pin the same ref as the compare step
+        uses: sakusaku3939/twinshot/examples/ci@main
       # Adjust: project, scheme, test target and a simulator with a 3x screen.
       - run: >
           xcodebuild test -quiet
@@ -48,7 +44,7 @@ jobs:
         env:
           TEST_RUNNER_SWIFTUI_VIEW_DEBUG: "287"
           TEST_RUNNER_TWINSHOT_OUT: ${{ github.workspace }}/captures/ios
-          TEST_RUNNER_TWINSHOT_FONTS: ${{ github.workspace }}/.twinshot/fonts
+          TEST_RUNNER_TWINSHOT_FONTS: ${{ steps.files.outputs.fonts }}
       - uses: actions/upload-artifact@v4
         with:
           name: captures-ios

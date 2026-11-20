@@ -17,11 +17,8 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v4  # for twinshot-approvals and twinshot.toml
-      - uses: actions/checkout@v4
-        with:
-          repository: sakusaku3939/twinshot
-          ref: main
-          path: .twinshot
+      - id: files
+        uses: sakusaku3939/twinshot/examples/ci@main
       - uses: actions/download-artifact@v4
         with:
           name: captures-android
@@ -31,13 +28,14 @@ jobs:
           name: captures-ios
           path: captures/ios
       - id: twinshot
-        uses: ./.twinshot
+        uses: sakusaku3939/twinshot@main
         with:
           base: captures/android
           target: captures/ios
           approvals: twinshot-approvals  # remove if you have no approvals yet
       - name: Comment on the pull request
         env:
+          SCRIPTS: ${{ steps.files.outputs.scripts }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPORT: ${{ steps.twinshot.outputs.report }}
@@ -48,8 +46,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/images"
           find "$out" -maxdepth 1 -name '*.png' -exec cp {} "$RUNNER_TEMP/images/" \;
           if [ -d "$out/findings" ]; then cp -R "$out/findings" "$RUNNER_TEMP/images/"; fi
-          sha=$(.twinshot/examples/ci/scripts/push-dir.sh twinshot-images "pr-$PR" "$RUNNER_TEMP/images" | tail -1)
-          jq -r -L .twinshot/examples/ci/scripts --arg marker twinshot --arg links "[workflow run]($RUN_URL)" \
+          sha=$("$SCRIPTS"/push-dir.sh twinshot-images "pr-$PR" "$RUNNER_TEMP/images" | tail -1)
+          jq -r -L "$SCRIPTS" --arg marker twinshot --arg links "[workflow run]($RUN_URL)" \
             --arg images "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$sha/pr-$PR" \
-            -f .twinshot/examples/ci/scripts/images.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
-          .twinshot/examples/ci/scripts/comment.sh "$PR" twinshot "$RUNNER_TEMP/comment.md"
+            -f "$SCRIPTS"/images.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
+          "$SCRIPTS"/comment.sh "$PR" twinshot "$RUNNER_TEMP/comment.md"

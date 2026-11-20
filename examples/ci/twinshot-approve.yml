@@ -69,12 +69,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.pr.outputs.branch }}
-      - if: steps.ticked.outputs.ids != ''
-        uses: actions/checkout@v4
-        with:
-          repository: sakusaku3939/twinshot
-          ref: main
-          path: .twinshot
+      - id: files
+        if: steps.ticked.outputs.ids != ''
+        uses: sakusaku3939/twinshot/examples/ci@main
       - name: Download the compared captures
         if: steps.ticked.outputs.ids != ''
         env:
@@ -85,7 +82,7 @@ jobs:
       # Builds twinshot (on PATH for the next steps) and compares with the approvals so far.
       - name: Install twinshot
         if: steps.ticked.outputs.ids != ''
-        uses: ./.twinshot
+        uses: sakusaku3939/twinshot@main
         with:
           base: ${{ runner.temp }}/captures/android
           target: ${{ runner.temp }}/captures/ios
@@ -114,6 +111,7 @@ jobs:
       - name: Update the comment
         if: steps.ticked.outputs.ids != ''
         env:
+          SCRIPTS: ${{ steps.files.outputs.scripts }}
           REPORT: ${{ runner.temp }}/approved/report.json
           RUN: ${{ steps.ticked.outputs.run }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -123,8 +121,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/images"
           find "$out" -maxdepth 1 -name '*.png' -exec cp {} "$RUNNER_TEMP/images/" \;
           if [ -d "$out/findings" ]; then cp -R "$out/findings" "$RUNNER_TEMP/images/"; fi
-          sha=$(.twinshot/examples/ci/scripts/push-dir.sh twinshot-images "pr-$PR" "$RUNNER_TEMP/images" | tail -1)
-          jq -r -L .twinshot/examples/ci/scripts --arg marker twinshot-approve --arg run "$RUN" \
+          sha=$("$SCRIPTS"/push-dir.sh twinshot-images "pr-$PR" "$RUNNER_TEMP/images" | tail -1)
+          jq -r -L "$SCRIPTS" --arg marker twinshot-approve --arg run "$RUN" \
             --arg images "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$sha/pr-$PR" --arg links "[workflow run]($RUN_URL) · approved by @$SENDER" \
-            -f .twinshot/examples/ci/scripts/approvable.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
-          .twinshot/examples/ci/scripts/comment.sh "$PR" twinshot-approve "$RUNNER_TEMP/comment.md"
+            -f "$SCRIPTS"/approvable.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
+          "$SCRIPTS"/comment.sh "$PR" twinshot-approve "$RUNNER_TEMP/comment.md"

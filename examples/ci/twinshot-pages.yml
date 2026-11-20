@@ -18,11 +18,8 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v4  # for twinshot-approvals and twinshot.toml
-      - uses: actions/checkout@v4
-        with:
-          repository: sakusaku3939/twinshot
-          ref: main
-          path: .twinshot
+      - id: files
+        uses: sakusaku3939/twinshot/examples/ci@main
       - uses: actions/download-artifact@v4
         with:
           name: captures-android
@@ -32,21 +29,22 @@ jobs:
           name: captures-ios
           path: captures/ios
       - id: twinshot
-        uses: ./.twinshot
+        uses: sakusaku3939/twinshot@main
         with:
           base: captures/android
           target: captures/ios
           approvals: twinshot-approvals  # remove if you have no approvals yet
       - name: Comment on the pull request
         env:
+          SCRIPTS: ${{ steps.files.outputs.scripts }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPORT: ${{ steps.twinshot.outputs.report }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          .twinshot/examples/ci/scripts/push-dir.sh gh-pages "pr-$PR" "$(dirname "$REPORT")" > /dev/null
+          "$SCRIPTS"/push-dir.sh gh-pages "pr-$PR" "$(dirname "$REPORT")" > /dev/null
           page="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/pr-$PR/report.html"
-          jq -r -L .twinshot/examples/ci/scripts --arg marker twinshot \
+          jq -r -L "$SCRIPTS" --arg marker twinshot \
             --arg links "[report]($page) (Pages may take a minute to update) · [workflow run]($RUN_URL)" \
-            -f .twinshot/examples/ci/scripts/brief.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
-          .twinshot/examples/ci/scripts/comment.sh "$PR" twinshot "$RUNNER_TEMP/comment.md"
+            -f "$SCRIPTS"/brief.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
+          "$SCRIPTS"/comment.sh "$PR" twinshot "$RUNNER_TEMP/comment.md"

@@ -23,7 +23,7 @@ action がするのは、twinshot のビルド、`twinshot compare --html` の�
    - iOS：環境変数 `TEST_RUNNER_TWINSHOT_OUT` と `TEST_RUNNER_TWINSHOT_FONTS`。テストの中では `TWINSHOT_OUT` と `TWINSHOT_FONTS` として読めます
 4. 承認を使う場合は、`twinshot-approvals/` をアプリのリポジトリにコミットし、`approvals` に渡す。まだない場合は、その行を消す。
 
-共通のテストフォントは twinshot のリポジトリの `fonts/` にあるため、android と ios のジョブでは twinshot のリポジトリも取り出します。取り出す版（`ref`）は、compare ジョブの `uses: sakusaku3939/twinshot@<版>` とそろえてください。
+共通のテストフォントは twinshot のリポジトリの `fonts/` にあり、`twinshot-capture.yml` は `uses: sakusaku3939/twinshot/examples/ci@<版>` の出力 `fonts` からその場所を受け取ります（リポジトリを取り出す必要はありません）。版は、比較の `uses: sakusaku3939/twinshot@<版>` とそろえてください。
 
 ## action の入力
 
@@ -40,4 +40,4 @@ action がするのは、twinshot のビルド、`twinshot compare --html` の�
 
 ## 非公開リポジトリから使う場合
 
-twinshot のリポジトリが非公開のままだと、ほかのリポジトリからは action を呼べず、フォントも取り出せません。同じ所有者のリポジトリから使う場合は、twinshot のリポジトリの Settings > Actions > General > Access で、ほかのリポジトリからのアクセスを許可します。フォントの取り出しには、twinshot のリポジトリを読めるトークンを `actions/checkout` の `token` に渡してください。
+twinshot のリポジトリが非公開の場合は、twinshot のリポジトリの Settings > Actions > General > Access で、同じ所有者のリポジトリからのアクセスを許可してください。例のワークフローは、比較の部品・スクリプト・フォントのすべてを部品として取得するので、ほかにトークンは要りません。
