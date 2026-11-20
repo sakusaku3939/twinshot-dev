@@ -14,7 +14,7 @@
 ./run-demo.sh
 ```
 
-AndroidはJVM上で（`./gradlew :app:testDebugUnitTest`）、iOSは起動済みのシミュレータ上の単体テストで描画します。エミュレータは不要です。
+AndroidはJVM上で（`./gradlew :app:testDebugUnitTest`）、iOSは起動済みのシミュレータ上の単体テストで描画します。エミュレータは不要です。同じ画面どうしは指摘0件になり、差を入れた画面では3か所が指摘されます。
 
 ## 仕様
 
@@ -31,14 +31,3 @@ AndroidはJVM上で（`./gradlew :app:testDebugUnitTest`）、iOSは起動済み
 - パレット：56×56のチップ4つ、角丸14、間隔12：
   `#FF6B6B`、`#FFD166`、`#06D6A0`、`#118AB2`。
 - 通知の行：全幅、高さ60、角丸16、白、左右の余白16。左にラベル「Notifications」（16 regular）、右に標準のスイッチ。
-
-## 結果
-
-両側ともNoto Sans Twinshotを使い、402×874、3倍で描画しました（Robolectric 4.14、iOS 26.5シミュレータ）。
-
-| 基準 → 検査対象 | 結果 |
-|---|---|
-| Android → iOS | 合格、指摘0件、画面の91%を画素で比較 |
-| iOS → Android | 合格、指摘0件、画面の91%を画素で比較 |
-| Android → iOS（差あり） | 不合格：3か所の差（ボタンの色、統計の枠の縁とそれぞれのずれ量、チップの色） |
-| iOS → Android（差あり） | 不合格：同じ3か所の差 |

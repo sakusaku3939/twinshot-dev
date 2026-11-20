@@ -6,7 +6,7 @@ JDK 17以上が必要です。Android Studioに同梱のJDKでも動きます。
 
 ### Gradleプラグイン
 
-公開前のため、twinshotのリポジトリを取り出して`jvm/`を取り込みます。
+twinshotのリポジトリを取り出し、`jvm/`をビルドに取り込んで使います。
 
 ```kotlin
 // settings.gradle.kts
