@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
@@ -42,7 +43,10 @@ class CorpusTest {
             val target = loadScreens(File(case, "target")).values.single()
             val result = compare(base, target, tol)
             val compared = listOf("passed", "coverage", "findings", "notes")
-            val actual = JsonObject(PRETTY.encodeToJsonElement(ScreenReport.serializer(), ScreenReport.of(result)).jsonObject.filterKeys { it in compared })
+            // Finding ids came after the recording; the rest must match it.
+            val encoded = PRETTY.encodeToJsonElement(ScreenReport.serializer(), ScreenReport.of(result)).jsonObject
+            val findings = JsonArray(encoded.getValue("findings").jsonArray.map { JsonObject(it.jsonObject.filterKeys { k -> k != "id" }) })
+            val actual = JsonObject((encoded + ("findings" to findings)).filterKeys { it in compared })
             val wanted = JsonObject(expected.filterKeys { it in compared })
             val problems = differences(wanted, actual, "")
             if (problems.isNotEmpty()) failures += "${case.name} (${expected["test"]?.jsonPrimitive?.content}):\n  " + problems.take(6).joinToString("\n  ")

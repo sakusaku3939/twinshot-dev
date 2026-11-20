@@ -1,6 +1,9 @@
 package dev.twinshot
 
 import java.io.File
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -142,5 +145,23 @@ class CliTest {
         watcher.interrupt()
         assertEquals(20, File(dir, "out").list()!!.count { it.endsWith(".png") })
         assertTrue(peak < runtime.maxMemory(), "peak $peak")
+    }
+
+    @Test
+    fun approveSelectsFindingsById() {
+        // Corpus 017: a corner radius change, reported as 4 findings; approve one of them by id.
+        val (a, b) = pair("screen", case = "017")
+        val out = File(a.parentFile, "out")
+        assertEquals(1, runCli(listOf("compare", a.path, b.path, "--out", out.path)))
+        val report = kotlinx.serialization.json.Json.parseToJsonElement(File(out, "report.json").readText()).jsonObject
+        val findings = report.getValue("screens").jsonArray[0].jsonObject.getValue("findings").jsonArray.map { it.jsonObject }
+        assertTrue(findings.size >= 2, "case 017 needs several findings")
+        val chosen = findings[0].getValue("id").jsonPrimitive.content
+        val approvals = File(a.parentFile, "approvals")
+        assertEquals(0, runCli(listOf("approve", a.path, b.path, "--approvals", approvals.path, "--reason", "test", "--finding", chosen)))
+        assertEquals(1, runCli(listOf("compare", a.path, b.path, "--out", out.path, "--approvals", approvals.path)))
+        val after = kotlinx.serialization.json.Json.parseToJsonElement(File(out, "report.json").readText()).jsonObject
+            .getValue("screens").jsonArray[0].jsonObject.getValue("findings").jsonArray.map { it.jsonObject }
+        assertEquals(listOf(chosen), after.filter { it["approved"]?.jsonPrimitive?.content == "true" }.map { it.getValue("id").jsonPrimitive.content })
     }
 }

@@ -157,7 +157,14 @@ class Finding(
     @SerialName("base_lines") val baseLines: Int? = null,
     @SerialName("target_lines") val targetLines: Int? = null,
     var approved: Boolean = false,
+    /** Short and stable for the same difference: from the screen, the check and the label. Selects findings to approve. */
+    var id: String? = null,
 )
+
+/** The id of a finding on [screen]: the first 10 hex digits of SHA-256 over the screen, check and label. */
+fun findingId(screen: String, check: Check, label: String): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest("$screen\u0000${check.id}\u0000$label".toByteArray())
+        .joinToString("") { "%02x".format(it) }.take(10)
 
 /** Shares of the screen compared as pixels, masked as text and masked as platform controls. */
 @Serializable
@@ -300,6 +307,7 @@ fun compare(baseCapture: Capture, targetCapture: Capture, tol: Tolerance): Resul
             "rendering is ${target.rgb.width}x${target.rgb.height} px instead of ${base.rgb.width}x${base.rgb.height} px",
             null, null,
         )
+        finding.id = findingId(baseCapture.name, finding.check, finding.label)
         return Result(baseCapture.name, base, target, target, listOf(finding), ByteArray(base.height * base.width), Mask(base.height, base.width))
     }
     // Pass/fail comes from the screens as they are. Row alignment only runs for a failing screen, to explain where vertical space differs.
@@ -345,6 +353,7 @@ private fun compareRows(name: String, base: Side, original: Side, rows: IntArray
     findings += text.findings
     findings += controlFindings(base, target, tol)
     if (baseMasked != null) for (finding in findings) finding.target = unwarp(finding.target, rows, scale)
+    for (finding in findings) finding.id = findingId(name, finding.check, finding.label)
     return Result(name, base, original, target, findings, logicalMask, toLogical(bad, scale), notes)
 }
 
