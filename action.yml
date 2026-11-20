@@ -81,32 +81,7 @@ runs:
       run: |
         report="$OUT/report.json"
         body="$RUNNER_TEMP/twinshot-comment.md"
-        total=$(jq '(.screens | length) + (.missing_screens | length) + (.extra_screens | length)' "$report")
-        differing=$(jq '([.screens[] | select(.passed | not)] | length) + (.missing_screens | length) + (.extra_screens | length)' "$report")
-        {
-          echo "<!-- twinshot:$ARTIFACT -->"
-          if [ "$differing" -eq 0 ]; then
-            echo "### twinshot: no differences ($total screen(s))"
-          else
-            echo "### twinshot: differences in $differing of $total screen(s)"
-          fi
-          echo
-          echo "| Screen | Result | Open findings |"
-          echo "|---|---|---|"
-          jq -r '.screens[] | "| \(.name) | \(if .passed then "same" else "differs" end) | \([.findings[] | select(.approved != true)] | length) |"' "$report"
-          jq -r '.missing_screens[] | "| \(.) | not in the target | |"' "$report"
-          jq -r '.extra_screens[] | "| \(.) | only in the target | |"' "$report"
-          echo
-          # Each differing screen's findings, folded; long lists are cut (the report has them all).
-          jq -r '.screens[] | select(.passed | not) | ([.findings[] | select(.approved != true)]) as $open |
-            "<details><summary>\(.name): \($open | length) finding(s)</summary>\n",
-            ($open[:50][] | "- `\(.check)` \(.message)"),
-            (if ($open | length) > 50 then "- … and \(($open | length) - 50) more in the report" else empty end),
-            "\n</details>\n"' "$report"
-          jq -r '.stale_approvals[] | "Approval no longer used: \(.screen) `\(.check)` \(.label)"' "$report"
-          echo
-          echo "Report with images: [$ARTIFACT]($ARTIFACT_URL) (download and open \`report.html\`) · [run]($RUN_URL)"
-        } > "$body"
+        jq -r --arg artifact "$ARTIFACT" --arg artifact_url "$ARTIFACT_URL" --arg run_url "$RUN_URL" -f "$GITHUB_ACTION_PATH/ci/comment.jq" "$report" > "$body"
         cat "$body" >> "$GITHUB_STEP_SUMMARY"
         [ -z "$PR" ] && exit 0
         # One comment per artifact name, updated on every run.
