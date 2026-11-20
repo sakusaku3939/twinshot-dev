@@ -1,0 +1,51 @@
+# Reusable workflow: renders the screens on both platforms and uploads the captures as the
+# artifacts "captures-android" and "captures-ios". The twinshot-*.yml workflows call it.
+# Copy to .github/workflows/twinshot-capture.yml and adjust the marked lines.
+name: twinshot capture
+
+on:
+  workflow_call:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: files  # the shared test fonts; pin the same ref as the compare step
+        uses: sakusaku3939/twinshot/examples/ci@main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Adjust: the module and the test classes that call Twinshot.capture.
+      - env:
+          FONTS: ${{ steps.files.outputs.fonts }}
+        run: >
+          ./gradlew :app:testDebugUnitTest --tests '*CaptureTest*'
+          -PtwinshotOut="$PWD/captures/android"
+          -PtwinshotFonts="$FONTS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captures-android
+          path: captures/android
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - id: files  # the shared test fonts; pin the same ref as the compare step
+        uses: sakusaku3939/twinshot/examples/ci@main
+      # Adjust: project, scheme, test target and a simulator with a 3x screen.
+      - run: >
+          xcodebuild test -quiet
+          -project App.xcodeproj -scheme App
+          -only-testing:AppTests/CaptureTests
+          -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
+        env:
+          TEST_RUNNER_SWIFTUI_VIEW_DEBUG: "287"
+          TEST_RUNNER_TWINSHOT_OUT: ${{ github.workspace }}/captures/ios
+          TEST_RUNNER_TWINSHOT_FONTS: ${{ steps.files.outputs.fonts }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: captures-ios
+          path: captures/ios

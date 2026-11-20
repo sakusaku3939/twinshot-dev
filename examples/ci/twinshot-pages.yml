@@ -1,0 +1,50 @@
+# Publishes report.html with GitHub Pages (from the branch "gh-pages", pr-<number>/) and comments a short
+# result linking to it. Set Settings > Pages > Source to "Deploy from a branch", gh-pages, / (root).
+# Pages sites are public unless the repository is on GitHub Enterprise Cloud with private Pages.
+# Needs .github/workflows/twinshot-capture.yml. See README.md in this directory.
+name: twinshot
+
+on:
+  pull_request:
+
+jobs:
+  capture:
+    uses: ./.github/workflows/twinshot-capture.yml
+  compare:
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # pushes the report to the branch gh-pages
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4  # for twinshot-approvals and twinshot.toml
+      - id: files
+        uses: sakusaku3939/twinshot/examples/ci@main
+      - uses: actions/download-artifact@v4
+        with:
+          name: captures-android
+          path: captures/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: captures-ios
+          path: captures/ios
+      - id: twinshot
+        uses: sakusaku3939/twinshot@main
+        with:
+          base: captures/android
+          target: captures/ios
+          approvals: twinshot-approvals  # remove if you have no approvals yet
+      - name: Comment on the pull request
+        env:
+          SCRIPTS: ${{ steps.files.outputs.scripts }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPORT: ${{ steps.twinshot.outputs.report }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          "$SCRIPTS"/push-dir.sh gh-pages "pr-$PR" "$(dirname "$REPORT")" > /dev/null
+          page="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/pr-$PR/report.html"
+          jq -r -L "$SCRIPTS" --arg marker twinshot \
+            --arg links "[report]($page) (Pages may take a minute to update) · [workflow run]($RUN_URL)" \
+            -f "$SCRIPTS"/brief.jq "$REPORT" > "$RUNNER_TEMP/comment.md"
+          "$SCRIPTS"/comment.sh "$PR" twinshot "$RUNNER_TEMP/comment.md"

@@ -19,8 +19,8 @@ Visual parity checker for iOS ⇔ Android UIs.
 commands:
   compare BASE TARGET [--screen NAME]... [--config TOML] [--approvals DIR] [--out DIR] [--html]
       compare target screens against base screens
-  approve BASE TARGET --approvals DIR --reason TEXT [--screen NAME]... [--check CHECK]... [--config TOML]
-      record the current open findings as approved differences
+  approve BASE TARGET --approvals DIR --reason TEXT [--screen NAME]... [--check CHECK]... [--finding ID]... [--config TOML]
+      record the current open findings (or only those of the given checks or ids) as approved differences
 
 BASE is the reference capture directory, or a directory of them (one per
 screen); TARGET is the capture directory to check, laid out like BASE.
@@ -30,7 +30,7 @@ private class UsageError(message: String) : Exception(message)
 
 private enum class Command(val id: String, val options: Set<String>, val flags: Set<String>, val required: Set<String>) {
     COMPARE("compare", setOf("--screen", "--config", "--approvals", "--out"), setOf("--html"), emptySet()),
-    APPROVE("approve", setOf("--screen", "--config", "--approvals", "--reason", "--check"), emptySet(), setOf("--approvals", "--reason")),
+    APPROVE("approve", setOf("--screen", "--config", "--approvals", "--reason", "--check", "--finding"), emptySet(), setOf("--approvals", "--reason")),
 }
 
 private class Args(val command: Command, val base: File, val target: File, private val options: Map<String, List<String>>, private val flags: Set<String>) {
@@ -96,6 +96,7 @@ private fun compareCommand(args: Args): Int {
     val compared = compareScreens(args, tol) { result ->
         approvals?.apply(result)
         Report.writeImage(result, File(out, "${result.name}.png"))
+        Report.writeFindingImages(result, out)
         ScreenReport.of(result).also { screen -> Report.summary(screen).forEach(::println) }
     }
     val run = Run(compared.screens, compared.missing, compared.extra, approvals?.stale().orEmpty())
@@ -110,16 +111,23 @@ private fun approveCommand(args: Args): Int {
     val directory = File(requireNotNull(args.one("--approvals")))
     val approvals = Approvals(directory, tol)
     val checks = args.many("--check").toSet()
+    val ids = args.many("--finding").toSet()
     val reason = requireNotNull(args.one("--reason"))
     var count = 0
+    val known = HashSet<String>()
     compareScreens(args, tol) { result ->
+        result.findings.mapNotNullTo(known) { it.id }
         approvals.apply(result)
-        for (finding in approvals.approve(result, reason) { checks.isEmpty() || it.check.id in checks }) {
+        for (finding in approvals.approve(result, reason) { (checks.isEmpty() || it.check.id in checks) && (ids.isEmpty() || it.id in ids) }) {
             println("approved ${result.name} [${finding.check.id}] ${finding.message}")
             count++
         }
         ScreenReport.of(result)
     }
+    // An id that is no finding at all is a mistake (mistyped, or from another comparison): record nothing.
+    // Ids of findings already approved are fine; they are simply not approved again.
+    val unknown = ids - known
+    if (unknown.isNotEmpty()) throw IllegalArgumentException("no finding has the id(s) ${unknown.sorted().joinToString(", ")}; nothing was approved")
     approvals.save()
     println("$count finding(s) approved in ${File(directory, Approvals.FILE)}")
     return 0

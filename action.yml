@@ -1,5 +1,5 @@
 name: twinshot compare
-description: Compare iOS and Android screen captures with twinshot and keep the report (HTML, JSON, PNG) as a workflow artifact.
+description: Build twinshot, compare iOS and Android screen captures and keep the report (HTML, JSON, PNG) as a workflow artifact.
 
 inputs:
   base:
@@ -25,7 +25,16 @@ outputs:
   passed:
     description: "\"true\" when every finding is approved and no screen is missing."
     value: ${{ steps.compare.outputs.passed }}
+  report:
+    description: Path of report.json, for the steps that publish the result (see examples/ci).
+    value: ${{ steps.compare.outputs.report }}
+  artifact-url:
+    description: URL of the uploaded report artifact.
+    value: ${{ steps.upload.outputs.artifact-url }}
 
+# Differences do not fail the step: how they are shown (a pull request
+# comment, a branch, GitHub Pages) is up to the workflow; examples/ci has
+# several. Only errors fail it: bad input or the tool failing (exit code 2).
 runs:
   using: composite
   steps:
@@ -47,41 +56,26 @@ runs:
         APPROVALS: ${{ inputs.approvals }}
         CONFIG: ${{ inputs.config }}
         OUT: ${{ inputs.out }}
-        ARTIFACT: ${{ inputs.artifact-name }}
       run: |
         args=(compare "$BASE" "$TARGET" --out "$OUT" --html)
         [ -n "$APPROVALS" ] && args+=(--approvals "$APPROVALS")
         [ -n "$CONFIG" ] && args+=(--config "$CONFIG")
         set +e
-        twinshot "${args[@]}" > "$RUNNER_TEMP/twinshot-summary.txt" 2>&1
+        twinshot "${args[@]}"
         code=$?
         set -e
-        cat "$RUNNER_TEMP/twinshot-summary.txt"
-        {
-          case $code in
-            0) echo "### twinshot: PASS" ;;
-            1) echo "### twinshot: FAIL" ;;
-            *) echo "### twinshot: error (exit $code)" ;;
-          esac
-          if [ $code -le 1 ]; then
-            echo
-            echo "Open \`report.html\` in the \`$ARTIFACT\` artifact for each screen next to its findings."
-          fi
-          echo
-          echo '```'
-          cat "$RUNNER_TEMP/twinshot-summary.txt"
-          echo '```'
-        } >> "$GITHUB_STEP_SUMMARY"
-        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
         echo "passed=$([ $code -eq 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        echo "report=$OUT/report.json" >> "$GITHUB_OUTPUT"
+        if [ $code -gt 1 ]; then
+          echo "::error title=twinshot::twinshot could not compare the screens (exit code $code)"
+          exit $code
+        fi
     - name: Upload report
+      id: upload
+      # Also after an error: what was written helps to find it.
       if: always()
       uses: actions/upload-artifact@v4
       with:
         name: ${{ inputs.artifact-name }}
         path: ${{ inputs.out }}
         if-no-files-found: warn
-    - name: Fail on open findings
-      if: steps.compare.outputs.exit-code != '0'
-      shell: bash
-      run: exit ${{ steps.compare.outputs.exit-code }}

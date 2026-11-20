@@ -1,0 +1,20 @@
+name: twinshot CI files
+description: Makes the scripts of twinshot's CI examples and the shared test fonts available to a workflow, without checking out the twinshot repository.
+
+outputs:
+  scripts:
+    description: Directory of the example scripts (comment.sh, push-dir.sh, the jq files).
+    value: ${{ steps.paths.outputs.scripts }}
+  fonts:
+    description: Directory of the shared test fonts, for rendering the screens.
+    value: ${{ steps.paths.outputs.fonts }}
+
+runs:
+  using: composite
+  steps:
+    - id: paths
+      shell: bash
+      # GitHub downloads the whole repository for an action, so the fonts are next to it.
+      run: |
+        echo "scripts=$GITHUB_ACTION_PATH/scripts" >> "$GITHUB_OUTPUT"
+        echo "fonts=$(cd "$GITHUB_ACTION_PATH/../../fonts" && pwd)" >> "$GITHUB_OUTPUT"

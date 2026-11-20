@@ -157,6 +157,74 @@ object Report {
         ImageIO.write(canvas, "png", file)
     }
 
+    /** Context (dp) shown around a finding in its image, and the smallest region shown. */
+    private const val FINDING_MARGIN = 16.0
+    private const val FINDING_MIN_SIZE = 80.0
+    /** Width (px) a finding's panel is scaled to fit, at most [FINDING_MAX_ZOOM] px per dp. */
+    private const val FINDING_PANEL_WIDTH = 400.0
+    private const val FINDING_MAX_ZOOM = 3.0
+
+    /** Findings get an image while they have a region, up to this many per screen (pull request comments list 50). */
+    private const val FINDING_IMAGES_PER_SCREEN = 50
+
+    /** The open findings that get an image, with its path relative to the report directory. */
+    fun findingImages(findings: List<Finding>): Map<Finding, String> =
+        findings.filter { !it.approved && (it.base != null || it.target != null) }.take(FINDING_IMAGES_PER_SCREEN)
+            .associateWith { "findings/${it.id}.png" }
+
+    /**
+     * One image per open finding, for reviewing it: the region around it on the base and on the target, side
+     * by side and enlarged, with the finding's rectangle in red. Without the masks of the screen image.
+     */
+    fun writeFindingImages(result: Result, outDir: File) {
+        for ((finding, path) in findingImages(result.findings)) {
+            val baseRect = finding.base ?: finding.target ?: continue
+            val targetRect = finding.target ?: baseRect
+            val panels = listOf(
+                regionPanel(result.base, baseRect, finding.base != null),
+                regionPanel(result.target, targetRect, finding.target != null),
+            )
+            val gap = 12
+            val header = 22
+            val canvas = BufferedImage(panels.sumOf { it.width } + gap, panels.maxOf { it.height } + header, BufferedImage.TYPE_INT_RGB)
+            val g = canvas.createGraphics()
+            g.color = Color.WHITE
+            g.fillRect(0, 0, canvas.width, canvas.height)
+            val titles = listOf("base (${result.base.capture.platform})", "target (${result.target.capture.platform})")
+            var x = 0
+            for ((panel, title) in panels.zip(titles)) {
+                g.drawImage(panel, x, header, null)
+                Glyphs.draw(canvas, title, x + 2, 15, Color(32, 33, 36))
+                x += panel.width + gap
+            }
+            g.dispose()
+            File(outDir, path).apply { parentFile.mkdirs() }.let { ImageIO.write(canvas, "png", it) }
+        }
+    }
+
+    /** The region around [rect] (dp) on one side, enlarged; [boxed] draws the rectangle (the finding is on this side). */
+    private fun regionPanel(side: Side, rect: Rect, boxed: Boolean): BufferedImage {
+        val w = maxOf(rect.w + 2 * FINDING_MARGIN, FINDING_MIN_SIZE).coerceAtMost(side.width.toDouble())
+        val h = maxOf(rect.h + 2 * FINDING_MARGIN, FINDING_MIN_SIZE).coerceAtMost(side.height.toDouble())
+        val x0 = (rect.centerX - w / 2).coerceIn(0.0, side.width - w)
+        val y0 = (rect.centerY - h / 2).coerceIn(0.0, side.height - h)
+        val zoom = minOf(FINDING_MAX_ZOOM, FINDING_PANEL_WIDTH / w)
+        val scale = side.scale
+        val crop = side.rgb.crop((y0 * scale).toInt(), ((y0 + h) * scale).toInt(), (x0 * scale).toInt(), ((x0 + w) * scale).toInt()).toImage()
+        val out = BufferedImage((w * zoom).toInt(), (h * zoom).toInt(), BufferedImage.TYPE_INT_RGB)
+        val g = out.createGraphics()
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+        g.drawImage(crop, 0, 0, out.width, out.height, null)
+        g.color = Color(230, 20, 20)
+        g.stroke = BasicStroke(2f)
+        if (boxed) g.drawRect(((rect.x - x0) * zoom - 2).toInt(), ((rect.y - y0) * zoom - 2).toInt(), (rect.w * zoom + 4).toInt(), (rect.h * zoom + 4).toInt())
+        g.color = Color(218, 220, 224)
+        g.stroke = BasicStroke(1f)
+        g.drawRect(0, 0, out.width - 1, out.height - 1)
+        g.dispose()
+        return out
+    }
+
     private val HTML_STYLE = """
 body { font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #202124; margin: 24px; }
 h1 { font-size: 20px; margin: 0 0 4px; }
@@ -169,6 +237,7 @@ ul { padding-left: 20px; } li { margin: 2px 0; }
 .approved { color: #5f6368; } .approved .check { color: #5f6368; }
 .note { color: #5f6368; }
 img { max-width: 100%; border: 1px solid #dadce0; margin-top: 8px; }
+img.finding { border: none; margin: 4px 0 12px; }
 """
 
     /** Python's `html.escape`. */
@@ -184,9 +253,12 @@ img { max-width: 100%; border: 1px solid #dadce0; margin-top: 8px; }
             "<h2><span class=\"status ${status.lowercase()}\">$status</span> ${escape(r.name)}</h2>",
             "<p class=\"meta\">${escape(r.base)} → ${escape(r.target)}: ${counts(r)}</p>",
         )
+        val images = findingImages(r.findings)
         val items = r.findings.map {
+            val image = images[it]
             "<li class=\"${if (it.approved) "approved" else ""}\"><span class=\"check\">[${escape(it.check.id)}]</span> " +
-                "${escape(it.message)}${if (it.approved) " (approved)" else ""}</li>"
+                "${escape(it.message)}${if (it.approved) " (approved)" else ""}" +
+                (image?.let { path -> "<br><img class=\"finding\" src=\"${escape(path)}\" alt=\"\">" } ?: "") + "</li>"
         } + r.notes.map { "<li class=\"note\">note: ${escape(it)}</li>" }
         if (items.isNotEmpty()) parts.add("<ul>" + items.joinToString("") + "</ul>")
         parts.add("<img src=\"${escape(quote(r.name))}.png\" alt=\"${escape(r.name)}: base, target and differing pixels\">")
