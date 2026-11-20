@@ -10,10 +10,11 @@ include "common";
   headline, "",
   "\(platforms) · \($links)", "",
   screen_table, "",
-  (if (differing | length) > 0 then "Tick a finding to approve it as an intended difference (people with write access; the approval is committed to this branch)." , "" else empty end),
   (differing[] | open_findings as $open
     | "<details\(if ($open | length) <= 15 then " open" else "" end)><summary><b>\(.name | cell)</b>: \($open | length) finding(s)</summary>", "",
       image_table($images), "",
+      "#### Check to approve",
+      "<sub>Approves it as an intended difference and commits it to this branch. Write access required.</sub>", "",
       ($open[:50][] | finding_item($images; "[ ] "; "?raw=true")),
       (if ($open | length) > 50 then "- … and \(($open | length) - 50) more in the report (approve them with the command line)" else empty end),
       "", "</details>", ""),
