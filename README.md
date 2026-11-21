@@ -48,4 +48,4 @@ JDK 17以上が必要です。
 
 ## ライセンス
 
-[Apache-2.0](LICENSE)。テスト用フォント（[`fonts/`](fonts/)）はNoto Sansを改変したもので、[SIL Open Font License](fonts/OFL.txt)に従います。
+[Apache-2.0](LICENSE)
