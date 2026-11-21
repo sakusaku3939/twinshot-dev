@@ -105,7 +105,7 @@ twinshot compare captures/android captures/ios --approvals twinshot-approvals --
 - `findings/<id>.png`：指摘ごとに、該当箇所の基準と検査対象を並べた画像
 - `report.html`（`--html`のとき）：指摘と画像を1ページにまとめたもの
 
-![report.htmlの例。指摘ごとに、基準と検査対象の該当箇所が並ぶ](images/report-html.png)
+![report.htmlの例（JetsnackのSnackDetail画面）。指摘ごとに、基準と検査対象の該当箇所が並ぶ](images/report-html.png)
 
 ## 4. 承認
 

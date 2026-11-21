@@ -31,7 +31,7 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 
 `twinshot-comment-approve.yml`は、指摘を「Check to approve」のチェックボックスとしてコメントします。チェックを入れると`twinshot-approve.yml`が承認を記録してPRのブランチにコミットし、比べ直してコメントを書き換えます。
 
-![PRのコメントの例。画面全体の画像の下に、指摘がチェックボックスと画像付きで並ぶ](images/pr-comment.png)
+![PRのコメントの例（JetsnackのSnackDetail画面）。画面全体の画像の下に、指摘がチェックボックスと画像付きで並ぶ](images/pr-comment.png)
 
 - 承認できるのは、リポジトリへの書き込み権限を持つ人だけです。
 - 新しいpushの後に、古いコメントから承認することはできません。

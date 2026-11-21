@@ -4,19 +4,21 @@ AndroidとiOSで同じ画面を作ったとき、移植先が同じ見た目に�
 
 両方の画面を同じテスト用フォントで描画し、画素で比べます。文字の字形とOS標準のコントロール（スイッチなど）はプラットフォームごとに異なるため、画素の比較から外して別に検査します。
 
-![Androidを基準に、3か所の差を入れたiOSと、異なる画素を並べた例](docs/demo-report.png)
+![JetsnackのSnackDetail画面（左、Android）と、そのSwiftUI移植版（中、iOS）を比べた結果。右は異なる画素](docs/images/report-screen.png)
+
+例は、[Jetsnack](https://github.com/android/compose-samples/tree/main/Jetsnack)（android/compose-samples）の商品詳細画面と、そのSwiftUI移植版を比べた結果です。
 
 ```
 $ twinshot compare captures/android captures/ios
-FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
-  [pixels] area at (32, 165) 338x44 in ProfileScreen differs over 13446 dp² (#5B6CFF → #6C63FF)
-  [text_position] text at (55, 251) 39x29 in ProfileScreen is offset by (+1.3, +0.0)
+FAIL detail: 11 finding(s), 73% pixel-compared (text 27%, controls 0%)
+  [spacing] the target has 3.7 dp less vertical space at y=0
+  [pixels] area at (10, 4) 48x48 in Resolved in SnackDetailScreen differs over 779 dp² (#5456AC → #757DF5); the shape at (10, 4) 48x48 is drawn 36x36 at (16, 10) in the target
   ...
 ```
 
 指摘ごとに、該当箇所の基準と検査対象を並べた画像も出力します。
 
-![Followボタンの色の違いを、AndroidとiOSで並べた指摘の画像](docs/images/finding-button.png)
+![戻るボタンの円が、Androidでは48dp、iOSでは36dpで描かれている指摘の画像](docs/images/finding.png)
 
 ## 主な機能
 
