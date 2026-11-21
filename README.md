@@ -14,7 +14,7 @@ FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
   ...
 ```
 
-## 機能と対応範囲
+## 主な機能
 
 ### 対応
 
