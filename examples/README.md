@@ -2,6 +2,8 @@
 
 `android/`（Jetpack Compose）と`ios/`（SwiftUI）は、下の仕様から同じ画面を実装したものです。共通のテスト用フォントに切り替えるため、文字スタイルの設定をAndroidの`AppTheme`とiOSの`appFont`にまとめています。3か所に意図的な差を入れるフラグも受け取ります。
 
+![サンプルアプリ。左がAndroid、右がiOS](images/sample-app.png)
+
 | 差 | 場所 |
 |---|---|
 | Followボタンの色`#5B6CFF` → `#6C63FF`（ΔE 8） | ボタン |

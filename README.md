@@ -14,6 +14,10 @@ FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
   ...
 ```
 
+指摘ごとに、該当箇所の基準と検査対象を並べた画像も出力します。
+
+![Followボタンの色の違いを、AndroidとiOSで並べた指摘の画像](docs/images/finding-button.png)
+
 ## 主な機能
 
 ### 対応
