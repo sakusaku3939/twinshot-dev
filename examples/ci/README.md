@@ -1,6 +1,6 @@
 # CIの例
 
-GitHub Actionsのワークフローの例です。使い方は[CI](../../docs/ci.md)を参照してください。
+GitHub Actionsのワークフローの例です。使い方は[GitHub Actions連携](../../docs/ci.md)を参照してください。
 
 | ファイル | 内容 |
 |---|---|

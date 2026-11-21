@@ -1,4 +1,4 @@
-# CI
+# GitHub Actions連携
 
 GitHub Actionsで両プラットフォームの画面を描画して比べ、結果をPRに表示します。ひな形は[`examples/ci`](../examples/ci)にあります。
 

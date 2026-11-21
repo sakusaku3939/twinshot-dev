@@ -14,9 +14,7 @@ FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
   ...
 ```
 
-> 試作段階です。
-
-## できること
+## 主な機能
 
 - レイアウト、余白、大きさ、色、形、画像の違いを見つける
 - 文字は、文字列、大きさ、位置、色、行数を比べる
@@ -24,9 +22,13 @@ FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
 - 意図した差を承認し、ファイルに記録してレビューする
 - どちらのプラットフォームも基準にできる
 
-実機での実行、影やアニメーション、同じプラットフォームでの変更前後の比較は対象外です。変更前後の比較にはRoborazziやswift-snapshot-testingを使ってください。
+## 対象外
 
-## はじめかた
+- 実機での実行
+- 影やアニメーションの比較
+- 同じプラットフォームでの変更前後の比較（Roborazziやswift-snapshot-testingを使ってください）
+
+## クイックスタート
 
 JDK 17以上が必要です。
 
@@ -37,11 +39,11 @@ JDK 17以上が必要です。
 
 ## ドキュメント
 
-- [使い方](docs/usage.md)：準備、描画、比較、承認、設定、出力
-- [CI](docs/ci.md)：GitHub Actionsで比べ、結果をPRに表示する
-- [仕組み](docs/how-it-works.md)：何をどう比べるか、指摘の種類
+- [利用ガイド](docs/usage.md)
+- [GitHub Actions連携](docs/ci.md)
+- [比較の仕組み](docs/how-it-works.md)
 - [キャプチャ形式](docs/capture-format.md)
-- [サンプル](examples/README.md)
+- [サンプルアプリ](examples/README.md)
 
 ## ライセンス
 
