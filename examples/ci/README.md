@@ -6,8 +6,8 @@ GitHub Actionsのワークフローの例です。使い方は[GitHub Actions連
 |---|---|
 | `twinshot-capture.yml` | 両プラットフォームで描画し、キャプチャを成果物にする（ほかの例から呼ぶ） |
 | `twinshot-comment-images.yml` | 結果を画像付きでPRにコメントする |
-| `twinshot-comment-approve.yml` | 上と同じで、指摘をチェックボックスで承認できるようにする |
-| `twinshot-approve.yml` | チェックされた指摘を承認する |
+| `twinshot-comment-approve.yml` | 上と同じで、差分をチェックボックスで承認できるようにする |
+| `twinshot-approve.yml` | チェックされた差分を承認する |
 | `twinshot-branch-report.yml` | レポートをブランチに置き、コメントからリンクする |
 | `twinshot-pages.yml` | レポートをGitHub Pagesで公開し、コメントからリンクする |
 | `twinshot-cleanup.yml` | PRを閉じたら、そのPRの画像とレポートを消す |

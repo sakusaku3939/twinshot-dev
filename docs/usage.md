@@ -25,7 +25,7 @@ twinshot {
 }
 ```
 
-`./gradlew twinshotCompare`で比べ、結果を`build/twinshot/`に書き出します。未承認の指摘があるとタスクは失敗します。ほかに`config`、`out`、`html`（既定はtrue）、`screens`を指定できます。
+`./gradlew twinshotCompare`で比べ、結果を`build/twinshot/`に書き出します。未承認の差分があるとタスクは失敗します。ほかに`config`、`out`、`html`（既定はtrue）、`screens`を指定できます。
 
 ### コマンド
 
@@ -65,7 +65,7 @@ class CaptureTest {
 }
 ```
 
-`sources`にアプリのソースディレクトリを渡すと、指摘にcomposableの名前とソースの行番号が付きます（例：`in Icon (Snacks.kt:121) in Row > IconButton`）。
+`sources`にアプリのソースディレクトリを渡すと、差分にcomposableの名前とソースの行番号が付きます（例：`in Icon (Snacks.kt:121) in Row > IconButton`）。
 
 ### iOS
 
@@ -94,18 +94,18 @@ twinshot compare captures/android captures/ios --approvals twinshot-approvals --
 
 | 終了コード | 意味 |
 |---|---|
-| 0 | 未承認の指摘や画面の欠落がない |
-| 1 | 未承認の指摘がある、または画面が欠けている |
+| 0 | 未承認の差分や画面の欠落がない |
+| 1 | 未承認の差分がある、または画面が欠けている |
 | 2 | 入力の誤り、またはツールの異常終了 |
 
 出力先（既定は`twinshot-out/`）に次を書き出します。
 
-- `report.json`：画面ごとの指摘（`findings`）と注記（`notes`）
+- `report.json`：画面ごとの差分（`findings`）と注記（`notes`）
 - `<画面>.png`：基準、検査対象、異なる画素を並べた画像
-- `findings/<id>.png`：指摘ごとに、該当箇所の基準と検査対象を並べた画像
-- `report.html`（`--html`のとき）：指摘と画像を1ページにまとめたもの
+- `findings/<id>.png`：差分ごとに、該当箇所の基準と検査対象を並べた画像
+- `report.html`（`--html`のとき）：差分と画像を1ページにまとめたもの
 
-![report.htmlの例（JetsnackのSnackDetail画面）。指摘ごとに、基準と検査対象の該当箇所が並ぶ](images/report-html.png)
+![report.htmlの例（JetsnackのSnackDetail画面）。差分ごとに、基準と検査対象の該当箇所が並ぶ](images/report-html.png)
 
 ## 4. 承認
 
@@ -114,9 +114,9 @@ twinshot approve captures/android captures/ios \
     --approvals twinshot-approvals --reason "iOS uses its own back chevron"
 ```
 
-未承認の指摘を、両側の切り出し画像と一緒に`twinshot-approvals/`に記録します。このディレクトリをコミットし、PRでレビューしてください。`--finding <id>`で指摘を1件ずつ、`--check <種類>`で種類ごとに選べます。
+未承認の差分を、両側の切り出し画像と一緒に`twinshot-approvals/`に記録します。このディレクトリをコミットし、PRでレビューしてください。`--finding <id>`で差分を1件ずつ、`--check <種類>`で種類ごとに選べます。
 
-承認は、切り出し画像が変わらない間だけ有効です。同じ場所に後から入った変更は、また指摘されます。
+承認は、切り出し画像が変わらない間だけ有効です。同じ場所に後から入った変更は、また差分になります。
 
 コーディングエージェントには、人が指示したときに`approve`を実行させます。承認のディレクトリは、CODEOWNERSなどで人のレビューを必須にしてください。
 
@@ -130,7 +130,7 @@ twinshot approve captures/android captures/ios \
 | `text_position` | 1.0 | 文字の位置の許容差（dp/pt） |
 | `size` | 2.0 | 文字の大きさの許容差（dp/pt） |
 | `color_delta_e` | 3.0 | 色の許容差（CIELAB ΔE） |
-| `min_cluster_area` | 6.0 | 画素の差として報告する、連結領域の最小面積（dp²） |
+| `min_cluster_area` | 6.0 | 画素の差分として報告する、連結領域の最小面積（dp²） |
 
 ```toml
 [tolerance]

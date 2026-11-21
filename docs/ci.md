@@ -10,8 +10,8 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 
 | 例 | PRでの見え方 | 必要な権限 |
 |---|---|---|
-| `twinshot-comment-images.yml` | 画面ごとの画像と、指摘ごとの比較画像をコメントする | `contents: write`、`pull-requests: write` |
-| `twinshot-comment-approve.yml`と`twinshot-approve.yml` | 上と同じで、指摘にチェックを入れると承認される | 上に加えて`actions: read` |
+| `twinshot-comment-images.yml` | 画面ごとの画像と、差分ごとの比較画像をコメントする | `contents: write`、`pull-requests: write` |
+| `twinshot-comment-approve.yml`と`twinshot-approve.yml` | 上と同じで、差分にチェックを入れると承認される | 上に加えて`actions: read` |
 | `twinshot-branch-report.yml` | 画像付きのレポートをブランチに置き、コメントからリンクする | `contents: write`、`pull-requests: write` |
 | `twinshot-pages.yml` | `report.html`をGitHub Pagesで公開し、コメントからリンクする | `contents: write`、`pull-requests: write` |
 
@@ -29,9 +29,9 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 
 ## コメントからの承認
 
-`twinshot-comment-approve.yml`は、指摘を「Check to approve」のチェックボックスとしてコメントします。チェックを入れると`twinshot-approve.yml`が承認を記録してPRのブランチにコミットし、比べ直してコメントを書き換えます。
+`twinshot-comment-approve.yml`は、差分を「Check to approve」のチェックボックスとしてコメントします。チェックを入れると`twinshot-approve.yml`が承認を記録してPRのブランチにコミットし、比べ直してコメントを書き換えます。
 
-![PRのコメントの例（JetsnackのSnackDetail画面）。画面全体の画像の下に、指摘がチェックボックスと画像付きで並ぶ](images/pr-comment.png)
+![PRのコメントの例（JetsnackのSnackDetail画面）。画面全体の画像の下に、差分がチェックボックスと画像付きで並ぶ](images/pr-comment.png)
 
 - 承認できるのは、リポジトリへの書き込み権限を持つ人だけです。
 - 新しいpushの後に、古いコメントから承認することはできません。
@@ -50,4 +50,4 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 | `out` | `twinshot-out` | 出力先 |
 | `artifact-name` | `twinshot-report` | 成果物の名前 |
 
-出力は`passed`（未承認の指摘や画面の欠落がなければ`"true"`）、`report`（`report.json`の場所）、`artifact-url`です。
+出力は`passed`（未承認の差分や画面の欠落がなければ`"true"`）、`report`（`report.json`の場所）、`artifact-url`です。

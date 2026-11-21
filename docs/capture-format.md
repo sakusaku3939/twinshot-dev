@@ -25,7 +25,7 @@
 | `scale` | 論理単位（dp / pt）あたりのスクリーンショットの画素数。 |
 | `size` | 論理単位での描画の大きさ。 |
 | `elements` | 文字の枠とOS標準のコントロール。順序は問いません。 |
-| `components` | 省略可。アプリのcomposableまたはSwiftUIのビュー：`name`、`source`（`File.kt:line`。iOSでは空）、`frame`、`path`（そのコンポーネントを含むアプリのcomposable）。指摘に名前を付けるためだけに使います。 |
+| `components` | 省略可。アプリのcomposableまたはSwiftUIのビュー：`name`、`source`（`File.kt:line`。iOSでは空）、`frame`、`path`（そのコンポーネントを含むアプリのcomposable）。差分に名前を付けるためだけに使います。 |
 
 ## 要素の項目
 
