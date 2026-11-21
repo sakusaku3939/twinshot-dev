@@ -1,0 +1,119 @@
+diff --git a/Jetsnack/app/build.gradle.kts b/Jetsnack/app/build.gradle.kts
+index 0fca210..c71e2b5 100644
+--- a/Jetsnack/app/build.gradle.kts
++++ b/Jetsnack/app/build.gradle.kts
+@@ -96,6 +96,11 @@ android {
+     buildFeatures {
+         compose = true
+     }
++    // Changed for twinshot: render captures on the JVM with Robolectric.
++    testOptions {
++        unitTests.isIncludeAndroidResources = true
++    }
++    sourceSets["test"].kotlin.srcDir(rootDir.resolve("../../../../android/capture/src/main/kotlin"))
+ 
+     packaging.resources {
+         // Multiple dependency bring these files in. Exclude them to enable
+@@ -132,6 +137,15 @@ dependencies {
+ 
+     implementation(libs.coil.kt.compose)
+ 
++    // Changed for twinshot: dependencies of the capture tests.
++    testImplementation(libs.junit)
++    testImplementation(libs.robolectric)
++    testImplementation(libs.androidx.test.ext.junit)
++    testImplementation(composeBom)
++    testImplementation(libs.androidx.compose.ui.test.junit4)
++    testImplementation("androidx.compose.ui:ui-tooling-data")
++    debugImplementation(libs.androidx.compose.ui.test.manifest)
++
+     androidTestImplementation(libs.junit)
+     androidTestImplementation(libs.androidx.test.core)
+     androidTestImplementation(libs.androidx.test.runner)
+@@ -145,3 +159,10 @@ dependencies {
+     implementation(libs.androidx.glance.appwidget)
+     implementation(libs.androidx.glance.preview)
+ }
++
++// Changed for twinshot: where the capture tests write and which font they use.
++tasks.withType<Test>().configureEach {
++    systemProperty("twinshot.out", (findProperty("twinshotOut") as String?) ?: layout.buildDirectory.dir("twinshot").get().asFile.path)
++    systemProperty("twinshot.fonts", rootDir.resolve("../../../../fonts").canonicalPath)
++    systemProperty("twinshot.sources", file("src/main/java").absolutePath)
++}
+diff --git a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/home/cart/Cart.kt b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/home/cart/Cart.kt
+index 6268546..1a3f540 100644
+--- a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/home/cart/Cart.kt
++++ b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/home/cart/Cart.kt
+@@ -468,8 +468,9 @@ private fun CheckoutBar(modifier: Modifier = Modifier) {
+ @Preview("default")
+ @Preview("dark theme", uiMode = UI_MODE_NIGHT_YES)
+ @Preview("large font", fontScale = 2f)
++// Changed for twinshot: public so that the capture test can render it.
+ @Composable
+-private fun CartPreview() {
++fun CartPreview() {
+     JetsnackTheme {
+         Cart(
+             orderLines = SnackRepo.getCart(),
+diff --git a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/snackdetail/SnackDetail.kt b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/snackdetail/SnackDetail.kt
+index 32cf6dd..68b983d 100644
+--- a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/snackdetail/SnackDetail.kt
++++ b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/snackdetail/SnackDetail.kt
+@@ -603,8 +603,9 @@ private fun CartBottomBar(modifier: Modifier = Modifier) {
+ @Preview("default")
+ @Preview("dark theme", uiMode = Configuration.UI_MODE_NIGHT_YES)
+ @Preview("large font", fontScale = 2f)
++// Changed for twinshot: public so that the capture test can render it.
+ @Composable
+-private fun SnackDetailPreview() {
++fun SnackDetailPreview() {
+     JetsnackPreviewWrapper {
+         SnackDetail(
+             snackId = 1L,
+diff --git a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/theme/Theme.kt b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/theme/Theme.kt
+index 87f851d..f07b938 100644
+--- a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/theme/Theme.kt
++++ b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/theme/Theme.kt
+@@ -80,11 +80,13 @@ private val DarkColorPalette = JetsnackColors(
+ @Composable
+ fun JetsnackTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+     val colors = if (darkTheme) DarkColorPalette else LightColorPalette
++    // Changed for twinshot: tests replace every font with one test font.
++    val fontOverride = LocalFontOverride.current
+ 
+     ProvideJetsnackColors(colors) {
+         MaterialTheme(
+             colorScheme = debugColors(darkTheme),
+-            typography = Typography,
++            typography = if (fontOverride == null) Typography else Typography.withFontFamily(fontOverride),
+             shapes = Shapes,
+             content = content,
+         )
+diff --git a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/theme/Type.kt b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/theme/Type.kt
+index 9f4045f..2fa63bb 100644
+--- a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/theme/Type.kt
++++ b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/theme/Type.kt
+@@ -17,6 +17,7 @@
+ package com.example.jetsnack.ui.theme
+ 
+ import androidx.compose.material3.Typography
++import androidx.compose.runtime.staticCompositionLocalOf
+ import androidx.compose.ui.text.TextStyle
+ import androidx.compose.ui.text.font.Font
+ import androidx.compose.ui.text.font.FontFamily
+@@ -125,3 +126,14 @@ val Typography = Typography(
+         letterSpacing = 1.sp,
+     ),
+ )
++
++// Changed for twinshot: tests provide one font family here to render every text style with it.
++val LocalFontOverride = staticCompositionLocalOf<FontFamily?> { null }
++
++fun Typography.withFontFamily(family: FontFamily) = Typography(
++    displayLarge.copy(fontFamily = family), displayMedium.copy(fontFamily = family), displaySmall.copy(fontFamily = family),
++    headlineLarge.copy(fontFamily = family), headlineMedium.copy(fontFamily = family), headlineSmall.copy(fontFamily = family),
++    titleLarge.copy(fontFamily = family), titleMedium.copy(fontFamily = family), titleSmall.copy(fontFamily = family),
++    bodyLarge.copy(fontFamily = family), bodyMedium.copy(fontFamily = family), bodySmall.copy(fontFamily = family),
++    labelLarge.copy(fontFamily = family), labelMedium.copy(fontFamily = family), labelSmall.copy(fontFamily = family),
++)

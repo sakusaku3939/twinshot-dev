@@ -5,8 +5,7 @@ AndroidとiOSで同じ画面を作ったとき、移植先が同じ見た目に�
 両方の画面を同じテスト用フォントで描画し、画素で比べます。文字の字形とOS標準のコントロール（スイッチなど）はプラットフォームごとに異なるため、画素の比較から外して別に検査します。
 
 ![JetsnackのSnackDetail画面（左、Android）と、そのSwiftUI移植版（中、iOS）を比べた結果。右は異なる画素](docs/images/report-screen.png)
-
-例は、[Jetsnack](https://github.com/android/compose-samples/tree/main/Jetsnack)（android/compose-samples）の商品詳細画面と、そのSwiftUI移植版を比べた結果です。
+<sub>例：[Jetsnack](https://github.com/android/compose-samples/tree/main/Jetsnack)（Android）と[SwiftUI移植版](examples/jetsnack)（iOS）</sub>
 
 ```
 $ twinshot compare captures/android captures/ios

@@ -1,0 +1,42 @@
+name: JetsnackPort
+options:
+  bundleIdPrefix: dev.twinshot.example
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  TwinshotCapture:
+    path: ../../..
+targets:
+  JetsnackPort:
+    type: application
+    platform: iOS
+    sources: [JetsnackPort]
+    info:
+      path: JetsnackPort/Info.plist
+      properties:
+        UILaunchScreen: {}
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+  JetsnackPortTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [JetsnackPortTests]
+    dependencies:
+      - target: JetsnackPort
+      - package: TwinshotCapture
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/JetsnackPort.app/JetsnackPort"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  JetsnackPort:
+    build:
+      targets:
+        JetsnackPort: all
+        JetsnackPortTests: [test]
+    test:
+      targets: [JetsnackPortTests]

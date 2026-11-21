@@ -18,6 +18,8 @@
 
 AndroidはJVM上で（`./gradlew :app:testDebugUnitTest`）、iOSは起動済みのシミュレータ上の単体テストで描画します。同じ画面どうしは指摘0件になり、差を入れた画面では3か所が指摘されます。
 
+実際のアプリを移植した例は[`jetsnack/`](jetsnack)にあります。
+
 ## 仕様
 
 値はすべてdp/ptです。
