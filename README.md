@@ -1,6 +1,6 @@
 # twinshot
 
-AndroidとiOSで同じ画面のスクリーンショットを比較し、見た目の差分を検出するツールです。
+AndroidとiOSの見た目の差分を、スクリーンショットから検出するツールです。
 
 ![JetsnackのSnackDetail画面（左、Android）と、そのSwiftUI移植版（中、iOS）を比べた結果。右は異なる画素](docs/images/report-screen.png)
 <sub>例：[Jetsnack](https://github.com/android/compose-samples/tree/main/Jetsnack)（Android）と[SwiftUI移植版](examples/jetsnack)（iOS）</sub>
@@ -16,6 +16,14 @@ FAIL detail: 11 finding(s), 73% pixel-compared (text 27%, controls 0%)
 差分ごとに、AndroidとiOSの該当箇所を並べた画像も出力します。
 
 ![戻るボタンの円が、Androidでは48dp、iOSでは36dpで描かれている差分の画像](docs/images/finding.png)
+
+## 特長
+
+AIエージェントを使って、iOS版アプリからAndroid版アプリを移植するときや、デザインの変更を両方のアプリに反映するときに役立ちます。AIエージェントはtwinshotの差分を見ながら修正を重ね、元のアプリと見た目のそろった画面に仕上げます。
+
+- 📱 フォントの字形やOS標準コントロールの違いを除くため、直すべきデザインの差分だけが残ります。
+- 🤖 差分は座標とコンポーネント名付きの文で出るため、AIエージェントは修正箇所を特定し、余白や色の小さなずれまでそろえた画面に仕上げられます。
+- ⚡ AndroidはJVM上で、iOSはシミュレータ上のテストで、それぞれのプレビューの画面を撮るため、エミュレータなしで比較まで完了します。
 
 ## 主な機能
 
