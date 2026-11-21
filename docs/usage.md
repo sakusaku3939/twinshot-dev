@@ -6,7 +6,7 @@ JDK 17以上が必要です。
 
 ### Gradleプラグイン
 
-twinshotのリポジトリを取り出し、`jvm/`をビルドに取り込んで使います。
+twinshotのリポジトリをcloneし、`jvm/`をビルドに取り込んで使います。
 
 ```kotlin
 // settings.gradle.kts
@@ -33,16 +33,16 @@ twinshot {
 jvm/gradlew -p jvm :twinshot-core:installDist
 ```
 
-`jvm/core/build/install/twinshot/bin/twinshot`が作られます。これが`twinshot`コマンドです。
+`jvm/core/build/install/twinshot/bin/twinshot`にコマンドが生成されます。
 
 ## 1. アプリ側の準備
 
-アプリは製品のフォントのまま動かし、テストのときだけ、1か所の入口から共通のテスト用フォントを渡せるようにします。
+テスト時に共通のフォントへ切り替えられるよう、フォントの指定を1か所にまとめます。
 
 - **Compose**：テーマのcomposableで`LocalTextStyle`にフォントファミリーを渡し、テストでもそのテーマを使う
-- **SwiftUI**：文字のスタイルを、環境値からフォントを読む1つのmodifierに集める（[`AppFont.swift`](../examples/ios/ProfileApp/AppFont.swift)）
+- **SwiftUI**：環境値からフォントを読み取る1つのmodifierに、文字スタイルの設定をまとめる（[`AppFont.swift`](../examples/ios/ProfileApp/AppFont.swift)）
 
-文字サイズは整数にしてください。影は比較の対象外なので、テストでは影を描かずに描画できるようにしてください。
+文字サイズは整数にし、テストでは影を無効にしてください。
 
 ## 2. 描画
 
@@ -50,7 +50,7 @@ jvm/gradlew -p jvm :twinshot-core:installDist
 
 ### Android
 
-Robolectricで描きます（`android/capture`）。
+Robolectricで描画します（`android/capture`）。
 
 ```kotlin
 @RunWith(AndroidJUnit4::class)
@@ -65,7 +65,7 @@ class CaptureTest {
 }
 ```
 
-`sources`にアプリのソースディレクトリを渡すと、指摘にcomposableの名前と行が付きます（例：`in Icon (Snacks.kt:121) in Row > IconButton`）。
+`sources`にアプリのソースディレクトリを渡すと、指摘にcomposableの名前とソースの行番号が付きます（例：`in Icon (Snacks.kt:121) in Row > IconButton`）。
 
 ### iOS
 
@@ -94,7 +94,7 @@ twinshot compare captures/android captures/ios --approvals twinshot-approvals --
 
 | 終了コード | 意味 |
 |---|---|
-| 0 | すべての指摘が承認済み |
+| 0 | 未承認の指摘や画面の欠落がない |
 | 1 | 未承認の指摘がある、または画面が欠けている |
 | 2 | 入力の誤り、またはツールの異常終了 |
 
@@ -128,7 +128,7 @@ twinshot approve captures/android captures/ios \
 | `text_position` | 1.0 | 文字の位置の許容差（dp/pt） |
 | `size` | 2.0 | 文字の大きさの許容差（dp/pt） |
 | `color_delta_e` | 3.0 | 色の許容差（CIELAB ΔE） |
-| `min_cluster_area` | 6.0 | 不合格にする、つながった差の面積（dp²） |
+| `min_cluster_area` | 6.0 | 画素の差として報告する、連結領域の最小面積（dp²） |
 
 ```toml
 [tolerance]

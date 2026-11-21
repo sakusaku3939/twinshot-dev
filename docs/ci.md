@@ -11,7 +11,7 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 | 例 | PRでの見え方 | 必要な権限 |
 |---|---|---|
 | `twinshot-comment-images.yml` | 画面ごとの画像と、指摘ごとの比較画像をコメントする | `contents: write`、`pull-requests: write` |
-| `twinshot-comment-approve.yml`と`twinshot-approve.yml` | 上と同じで、指摘のチェックボックスを入れると承認される | 上に加えて`actions: read` |
+| `twinshot-comment-approve.yml`と`twinshot-approve.yml` | 上と同じで、指摘にチェックを入れると承認される | 上に加えて`actions: read` |
 | `twinshot-branch-report.yml` | 画像付きのレポートをブランチに置き、コメントからリンクする | `contents: write`、`pull-requests: write` |
 | `twinshot-pages.yml` | `report.html`をGitHub Pagesで公開し、コメントからリンクする | `contents: write`、`pull-requests: write` |
 
@@ -20,7 +20,7 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 ## 導入
 
 1. `twinshot-capture.yml`と、表示の例を1つ、アプリのリポジトリの`.github/workflows/`に置く。
-2. `Adjust:`のコメントがある行（モジュール、テストクラス、Xcodeのプロジェクトとスキーム、シミュレータ）を書き換える。シミュレータは3倍の機種にする。
+2. `Adjust:`のコメントがある行（モジュール、テストクラス、Xcodeのプロジェクトとスキーム、シミュレータ）を書き換える。シミュレータは描画倍率が3倍の機種にする。
 3. テストが出力先とフォントの場所を受け取れるようにする。
    - Android：Gradleのプロパティ`twinshotOut`、`twinshotFonts`を、テストのシステムプロパティに渡す（[例](../examples/android/app/build.gradle.kts)）
    - iOS：環境変数`TEST_RUNNER_TWINSHOT_OUT`、`TEST_RUNNER_TWINSHOT_FONTS`（テストの中では`TWINSHOT_OUT`、`TWINSHOT_FONTS`）
@@ -37,7 +37,7 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 - このワークフローがpushしたコミットでは、ほかのワークフローは起動しません。
 - フォークからのPRは、コマンドで承認してください。
 
-## actionの入力
+## アクションの入力
 
 | 入力 | 既定 | 内容 |
 |---|---|---|
@@ -48,4 +48,4 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 | `out` | `twinshot-out` | 出力先 |
 | `artifact-name` | `twinshot-report` | 成果物の名前 |
 
-出力は`passed`（すべて承認済みなら`"true"`）、`report`（`report.json`の場所）、`artifact-url`です。
+出力は`passed`（未承認の指摘や画面の欠落がなければ`"true"`）、`report`（`report.json`の場所）、`artifact-url`です。

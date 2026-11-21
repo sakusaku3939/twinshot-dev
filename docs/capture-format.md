@@ -1,6 +1,10 @@
 # キャプチャ形式（`twinshot/capture@4`）
 
-1つのキャプチャは、`capture.json`と、そこに書かれたスクリーンショットを入れたディレクトリで、1画面の描画を表します。この形式を書き出せるものなら何でも`twinshot compare`の入力にできます。`android/capture`（Compose）と`TwinshotCapture` Swiftパッケージ（SwiftUI）は、その書き出し側の2つの実装です。複数の画面をまとめるディレクトリには、画面ごとに1つのサブディレクトリを置き、両プラットフォームで同じ名前にします。
+1画面のキャプチャは、`capture.json`と、そこで指定したスクリーンショットを含むディレクトリです。
+複数の画面を比較するときは、画面ごとにサブディレクトリを作り、両プラットフォームで名前をそろえます。
+
+`twinshot compare`は、この形式のキャプチャを入力として受け取ります。
+`android/capture`（Compose）と`TwinshotCapture` Swiftパッケージ（SwiftUI）で書き出せます。
 
 ```json
 {
@@ -23,7 +27,7 @@
 | `elements` | 文字の枠とOS標準のコントロール。順序は問いません。 |
 | `components` | 省略可。アプリのcomposableまたはSwiftUIのビュー：`name`、`source`（`File.kt:line`。iOSでは空）、`frame`、`path`（そのコンポーネントを含むアプリのcomposable）。指摘に名前を付けるためだけに使います。 |
 
-要素の項目：
+## 要素の項目
 
 | 項目 | 意味 |
 |---|---|
