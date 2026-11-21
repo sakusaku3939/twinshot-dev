@@ -25,7 +25,7 @@ FAIL profile: 9 finding(s), 91% pixel-compared (text 8%, controls 1%)
 
 - 実機での実行
 - 影、アニメーションの比較
-- 同一プラットフォームの変更前後比較
+- 同じプラットフォームでの変更前後の比較
 
 ## クイックスタート
 
