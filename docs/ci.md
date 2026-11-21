@@ -20,12 +20,12 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 ## 導入
 
 1. `twinshot-capture.yml`と、表示の例を1つ、アプリのリポジトリの`.github/workflows/`に置く。
-2. 印のある行（モジュール、テストクラス、Xcodeのプロジェクトとスキーム、シミュレータ）を書き換える。シミュレータは3倍の機種にする。
+2. `Adjust:`のコメントがある行（モジュール、テストクラス、Xcodeのプロジェクトとスキーム、シミュレータ）を書き換える。シミュレータは3倍の機種にする。
 3. テストが出力先とフォントの場所を受け取れるようにする。
    - Android：Gradleのプロパティ`twinshotOut`、`twinshotFonts`を、テストのシステムプロパティに渡す（[例](../examples/android/app/build.gradle.kts)）
    - iOS：環境変数`TEST_RUNNER_TWINSHOT_OUT`、`TEST_RUNNER_TWINSHOT_FONTS`（テストの中では`TWINSHOT_OUT`、`TWINSHOT_FONTS`）
 
-テスト用フォントとスクリプトは、`uses: sakusaku3939/twinshot/examples/ci@<版>`の出力`fonts`、`scripts`から使います。版は比較の`uses: sakusaku3939/twinshot@<版>`とそろえてください。
+テスト用フォントとスクリプトは、`uses: sakusaku3939/twinshot/examples/ci@<バージョン>`の出力`fonts`、`scripts`から使います。バージョンは比較の`uses: sakusaku3939/twinshot@<バージョン>`とそろえてください。
 
 ## コメントからの承認
 
@@ -41,8 +41,8 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 
 | 入力 | 既定 | 内容 |
 |---|---|---|
-| `base` | （必須） | 基準の取得ディレクトリ |
-| `target` | （必須） | 検査対象の取得ディレクトリ |
+| `base` | （必須） | 基準のキャプチャのディレクトリ |
+| `target` | （必須） | 検査対象のキャプチャのディレクトリ |
 | `approvals` | | 承認のディレクトリ |
 | `config` | | `twinshot.toml` |
 | `out` | `twinshot-out` | 出力先 |

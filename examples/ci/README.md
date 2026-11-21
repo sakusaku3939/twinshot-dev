@@ -4,7 +4,7 @@ GitHub Actionsのワークフローの例です。使い方は[CI](../../docs/ci
 
 | ファイル | 内容 |
 |---|---|
-| `twinshot-capture.yml` | 両プラットフォームで描画し、取得結果を成果物にする（ほかの例から呼ぶ） |
+| `twinshot-capture.yml` | 両プラットフォームで描画し、キャプチャを成果物にする（ほかの例から呼ぶ） |
 | `twinshot-comment-images.yml` | 結果を画像付きでPRにコメントする |
 | `twinshot-comment-approve.yml` | 上と同じで、指摘をチェックボックスで承認できるようにする |
 | `twinshot-approve.yml` | チェックされた指摘を承認する |

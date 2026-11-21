@@ -7,7 +7,7 @@
 
 - **twinshot-dev（このリポジトリ、非公開）**：開発用。日本語で書いてよい。
 - **twinshot（OSS、これから作成）**：公開版。英語。OKが出たものだけをtwinshot-devから移す。
-- **twinshot-ci-sandbox（非公開）**：CIの部品と例をGitHub上で確かめる場所。ワークフローと試験用の取得画像だけを置き、`sakusaku3939/twinshot-dev@<ブランチ>`を参照する。確認は必須ではない。twinshot-dev は非公開なので、Settings > Actions > General > Access で同じ所有者のリポジトリからのアクセスを許可している（sandbox が `uses:` で部品を取得するため）。
+- **twinshot-ci-sandbox（非公開）**：CIのアクションと例をGitHub上で確かめる場所。ワークフローと試験用のキャプチャだけを置き、`sakusaku3939/twinshot-dev@<ブランチ>`を参照する。確認は必須ではない。twinshot-dev は非公開なので、Settings > Actions > General > Access で同じ所有者のリポジトリからのアクセスを許可している（sandbox が `uses:` でアクションを取得するため）。
 
 ## OSS版への移行
 
@@ -23,7 +23,7 @@
 
 ## 決めてあること
 
-- CIの部品（`action.yml`）は最小にする（ビルド、比較、成果物）。結果の見せ方と承認は`examples/ci`の例に置く。
+- CIのアクション（`action.yml`）は最小にする（ビルド、比較、成果物）。結果の見せ方と承認は`examples/ci`の例に置く。
 - 画面に差があってもCIは失敗させない。差はコメントで確かめ、意図した差は承認する。
 - 承認はコーディングエージェントにさせない。
 - GitHub Pagesの例は、このリポジトリでは有効にしていない（非公開リポジトリでもページは公開になるため）。

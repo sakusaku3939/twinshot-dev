@@ -10,12 +10,12 @@
 - 同梱のテスト用フォントは、ラテン、ギリシャ、キリル文字に対応しています。日本語用は`fonts/make_test_fonts.py --japanese`で作れます。
 - テスト用フォントを通らない文字（システムフォントの直接指定、絵文字など）は、フォントの違いによる差が出ることがあります。
 - 影とぼかしは比べません。影を切って描画してください。
-- iOSでは、高さか幅が8192画素を超える描画は真っ白になるので、取得の時点で拒否します。長い画面は分けてください。
+- iOSでは、高さか幅が8192画素を超える描画は真っ白になるので、キャプチャの時点で拒否します。長い画面は分けてください。
 
 ## iOSの内部API
 
-- iOSの文字の取得は、SwiftUIの内部API（view-debug）に依存しています。確認したのはiOS 26.5です。
-- 標準部品はUIKitのクラスで探しますが、この対応はAppleが保証していません。iOSの更新で変わると、[`NativeControlsTests`](../../ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift)が失敗します。
+- iOSの文字の読み取りは、SwiftUIの内部API（view-debug）に依存しています。確認したのはiOS 26.5です。
+- OS標準のコントロールはUIKitのクラスで探しますが、この対応はAppleが保証していません。iOSの更新で変わると、[`NativeControlsTests`](../../ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift)が失敗します。
 - メニュー形式の選択（`.pickerStyle(.menu)`）とGaugeは見つけられず、画素で比べます。
 - UIKitが描くナビゲーションタイトルは文字として取れないので、画素で比べます。
 
@@ -26,4 +26,4 @@
 - 重なり合う文字の範囲は、1つの範囲として扱います。
 - ほかの要素に覆われて見えない文字は、比較から外してnotesに書きます。ただし、枠の大部分がほかの文字と重なる文字は、覆われているかを判定しません。
 - 図形の大きさは、図形と周りの色がはっきり違うときだけ測ります。差の小さい図形や模様のある図形では、範囲と色だけを示します。
-- 共有要素のオーバーレイ（`renderInSharedTransitionScopeOverlay`）で描くcomposableは、部品名が付かず座標で示します。
+- 共有要素のオーバーレイ（`renderInSharedTransitionScopeOverlay`）で描くcomposableは、コンポーネント名が付かず座標で示します。
