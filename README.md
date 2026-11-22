@@ -1,6 +1,13 @@
-# twinshot
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img src="docs/images/logo-light.svg" alt="" width="96">
+  </picture>
+</p>
 
-AndroidとiOSの見た目の差分を、スクリーンショットから検出するツールです。
+<h1 align="center">twinshot</h1>
+
+<p align="center">AndroidとiOSの見た目の差分を、スクリーンショットから検出するツールです。</p>
 
 ## 特長
 
