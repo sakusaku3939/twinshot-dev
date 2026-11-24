@@ -79,11 +79,6 @@ PRごとに比較し、結果をPRに表示します。
 
 設定方法は[GitHub Actions連携](docs/ci.md)を参照してください。
 
-## サンプル
-
-- [プロフィール画面](examples/README.md)：同じ画面をComposeとSwiftUIで実装し、意図的に入れた3か所の差を検出する例
-- [Jetsnack](examples/jetsnack)：[Jetsnack](https://github.com/android/compose-samples/tree/main/Jetsnack)の商品詳細画面とカート画面をSwiftUIへ移植し、比べる例
-
 ## ドキュメント
 
 - [利用ガイド](docs/usage.md)
