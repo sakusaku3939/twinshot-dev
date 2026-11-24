@@ -7,7 +7,7 @@
 
 <h1 align="center">twinshot</h1>
 
-<p align="center">AndroidとiOSのUIをスクリーンショットで比べ、OSごとの違いを除いたデザインの差分を、AIエージェントが修正箇所を特定できる形で返せるVRT（Visual Regression Testing）ツール</p>
+<p align="center">AndroidとiOSのUIをスクリーンショットで比べ、OSごとの違いを除いたデザインの差分をAIエージェントが修正箇所を特定できる形で返せるVRT（Visual Regression Testing）ツール</p>
 
 ## 特長
 
