@@ -22,7 +22,8 @@ twinshotは、元の画面と実装した画面を比較し、差分をAIエー�
 
 フォントの字形やOS標準のUIコンポーネント（スイッチ、スライダーなど）の見た目の違いは除きます。OSごとの見た目を保ちながら、レイアウトや配色のずれを確認できます。
 
-![JetsnackのSnackDetail画面（左、Android）と、そのSwiftUI移植版（中、iOS）を比べた結果。右は異なる画素](docs/images/report-screen.png)
+<img width=800 src="docs/images/report-screen.png" />
+
 <sub>例：[Jetsnack](https://github.com/android/compose-samples/tree/main/Jetsnack)（Android）と[SwiftUI移植版](examples/jetsnack)（iOS）</sub>
 
 #### 🤖 AIエージェントが直せる形で報告
