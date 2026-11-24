@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The same screen as examples/android. See examples/README.md for the spec.
+/// The same screen as examples/android.
 /// `mutated` introduces three deliberate differences for the demo.
 struct ProfileScreen: View {
     let mutated: Bool

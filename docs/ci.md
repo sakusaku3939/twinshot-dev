@@ -1,43 +1,53 @@
-# CI で比べて結果を残す
+# GitHub Actions連携
 
-twinshot は、比較と結果の保存を GitHub Actions の action として提供します（リポジトリ直下の [`action.yml`](../action.yml)）。アプリのリポジトリでは、両OSの描画を作るジョブと、この action を呼ぶジョブを並べるだけで導入できます。ひな形は [`examples/ci`](../examples/ci/README.md) にあります。
+GitHub Actionsで両プラットフォームの画面を描画して比べ、結果をPRに表示します。ワークフローのテンプレートは[`examples/ci`](../examples/ci)にあります。
 
-## 流れ
+## 構成
 
-1. **android ジョブ**（Linux）：Robolectric のテストで描画し、取得ディレクトリを成果物 `captures-android` として保存します。エミュレータは要りません。
-2. **ios ジョブ**（macOS）：シミュレータ上の単体テストで描画し、成果物 `captures-ios` として保存します。
-3. **compare ジョブ**：両方の成果物を取り出し、`sakusaku3939/twinshot` の action で比べます。
+1. **描画（`twinshot-capture.yml`）**：AndroidはLinux上のRobolectric、iOSはmacOSのシミュレータで描画し、成果物`captures-android`、`captures-ios`として保存します。
+2. **比較（`action.yml`）**：twinshotをビルドして比べ、結果を成果物として保存します。ステップが失敗するのは、入力の誤りなどで比べられなかったときだけです。
+3. **表示**：結果の見せ方は例から選びます。
 
-action がするのは、twinshot のビルド、`twinshot compare --html` の実行、`report.html`・`report.json`・画面ごとの PNG の成果物（既定の名前は `twinshot-report`）としての保存だけです。画面に差があってもステップは失敗せず、失敗するのは入力の誤りやツールの異常終了で比べられなかったときだけです。出力 `report`（`report.json` の場所）と `artifact-url`（成果物の URL）を、結果を見せる後続のステップで使えます。
+| 例 | PRでの見え方 | 必要な権限 |
+|---|---|---|
+| `twinshot-comment-images.yml` | 画面ごとの画像と、差分ごとの比較画像をコメントする | `contents: write`、`pull-requests: write` |
+| `twinshot-comment-approve.yml`と`twinshot-approve.yml` | 上と同じで、差分にチェックを入れると承認される | 上に加えて`actions: read` |
+| `twinshot-branch-report.yml` | 画像付きのレポートをブランチに置き、コメントからリンクする | `contents: write`、`pull-requests: write` |
+| `twinshot-pages.yml` | `report.html`をGitHub Pagesで公開し、コメントからリンクする | `contents: write`、`pull-requests: write` |
 
-結果の見せ方（PR へのコメント、画像を貼ったコメント、ブランチに置いた Markdown、GitHub Pages）は、[examples/ci](../examples/ci/README.md) に例として置いています。
+画像やレポートをブランチに置く例では、`twinshot-cleanup.yml`も入れてください。PRを閉じると、そのPRの画像を消します。
 
-## 導入手順
+## 導入
 
-1. `examples/ci/twinshot-capture.yml` と、結果の見せ方の例を1つ（[examples/ci](../examples/ci/README.md) を参照）、アプリのリポジトリの `.github/workflows/` に置く。
-2. 印のある行を、アプリに合わせて書き換える。
-   - Android：テストを含むモジュールと、`Twinshot.capture` を呼ぶテストクラス
-   - iOS：プロジェクト、スキーム、テストのターゲット、シミュレータ。シミュレータは画面の倍率が3倍の機種にします（取得する画面の大きさはテストの中で指定します）
-3. テストが出力先とフォントの場所を受け取れるようにする。ひな形は次の名前で渡します（[examples](../examples) と同じです）。
-   - Android：Gradle のプロパティ `twinshotOut` と `twinshotFonts`。テストのタスクで、システムプロパティに渡してください（[`examples/android/app/build.gradle.kts`](../examples/android/app/build.gradle.kts) を参照）
-   - iOS：環境変数 `TEST_RUNNER_TWINSHOT_OUT` と `TEST_RUNNER_TWINSHOT_FONTS`。テストの中では `TWINSHOT_OUT` と `TWINSHOT_FONTS` として読めます
-4. 承認を使う場合は、`twinshot-approvals/` をアプリのリポジトリにコミットし、`approvals` に渡す。まだない場合は、その行を消す。
+1. `twinshot-capture.yml`と、表示の例を1つ、アプリのリポジトリの`.github/workflows/`に置く。
+2. `Adjust:`のコメントがある行（モジュール、テストクラス、Xcodeのプロジェクトとスキーム、シミュレータ）を書き換える。シミュレータは描画倍率が3倍の機種にする。
+3. テストが出力先とフォントの場所を受け取れるようにする。
+   - Android：Gradleのプロパティ`twinshotOut`、`twinshotFonts`を、テストのシステムプロパティに渡す（[例](../examples/android/app/build.gradle.kts)）
+   - iOS：環境変数`TEST_RUNNER_TWINSHOT_OUT`、`TEST_RUNNER_TWINSHOT_FONTS`（テストの中では`TWINSHOT_OUT`、`TWINSHOT_FONTS`）
 
-共通のテストフォントは twinshot のリポジトリの `fonts/` にあり、`twinshot-capture.yml` は `uses: sakusaku3939/twinshot/examples/ci@<版>` の出力 `fonts` からその場所を受け取ります（リポジトリを取り出す必要はありません）。版は、比較の `uses: sakusaku3939/twinshot@<版>` とそろえてください。
+テスト用フォントとスクリプトは、`uses: sakusaku3939/twinshot/examples/ci@<バージョン>`の出力`fonts`、`scripts`から使います。バージョンは比較の`uses: sakusaku3939/twinshot@<バージョン>`とそろえてください。
 
-## action の入力
+## コメントからの承認
 
-| 入力 | 必須 | 既定 | 内容 |
-|---|---|---|---|
-| `base` | はい | | 基準の取得ディレクトリ（画面ごとのサブディレクトリを含む） |
-| `target` | はい | | 検査対象の取得ディレクトリ |
-| `approvals` | | なし | 承認のディレクトリ |
-| `config` | | なし | 許容値を書いた `twinshot.toml` |
-| `out` | | `twinshot-out` | 結果の出力先 |
-| `artifact-name` | | `twinshot-report` | 保存する成果物の名前。1つのワークフローで action を複数回使う場合は、別々の名前にしてください |
+`twinshot-comment-approve.yml`は、差分を「Check to approve」のチェックボックスとしてコメントします。チェックを入れると`twinshot-approve.yml`が承認を記録してPRのブランチにコミットし、比べ直してコメントを書き換えます。
 
-出力 `passed` は、すべての指摘が承認済みで欠けた画面もなければ `"true"` です。
+![PRのコメントの例（JetsnackのSnackDetail画面）。画面全体の画像の下に、差分がチェックボックスと画像付きで並ぶ](images/pr-comment.png)
 
-## 非公開リポジトリから使う場合
+- 承認できるのは、リポジトリへの書き込み権限を持つ人だけです。
+- 新しいpushの後に、古いコメントから承認することはできません。
+- `issue_comment`のワークフローは既定のブランチから動くので、`twinshot-approve.yml`はマージ後に有効になります。
+- このワークフローがpushしたコミットでは、ほかのワークフローは起動しません。
+- フォークからのPRは、コマンドで承認してください。
 
-twinshot のリポジトリが非公開の場合は、twinshot のリポジトリの Settings > Actions > General > Access で、同じ所有者のリポジトリからのアクセスを許可してください。例のワークフローは、比較の部品・スクリプト・フォントのすべてを部品として取得するので、ほかにトークンは要りません。
+## アクションの入力
+
+| 入力 | 既定 | 内容 |
+|---|---|---|
+| `base` | （必須） | 基準のキャプチャのディレクトリ |
+| `target` | （必須） | 比較対象のキャプチャのディレクトリ |
+| `approvals` | | 承認のディレクトリ |
+| `config` | | `twinshot.toml` |
+| `out` | `twinshot-out` | 出力先 |
+| `artifact-name` | `twinshot-report` | 成果物の名前 |
+
+出力は`passed`（未承認の差分や画面の欠落がなければ`"true"`）、`report`（`report.json`の場所）、`artifact-url`です。

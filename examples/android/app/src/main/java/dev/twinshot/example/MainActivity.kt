@@ -63,7 +63,7 @@ private val Ink = Color(0xFF1B1F3B)
 private val Muted = Color(0xFF5E6278)
 private val Accent = Color(0xFF5B6CFF)
 
-/** The same screen as examples/ios. See examples/README.md for the spec. */
+/** The same screen as examples/ios. */
 @Composable
 fun ProfileScreen(mutated: Boolean) {
     Box(
