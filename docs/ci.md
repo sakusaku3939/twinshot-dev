@@ -8,14 +8,16 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 2. **比較（`action.yml`）**：twinshotをビルドして比べ、結果を成果物として保存します。ステップが失敗するのは、入力の誤りなどで比べられなかったときだけです。
 3. **表示**：結果の見せ方は例から選びます。
 
-| 例 | PRでの見え方 | 必要な権限 |
-|---|---|---|
-| `twinshot-comment-images.yml` | 画面ごとの画像と、差分ごとの比較画像をコメントする | `contents: write`、`pull-requests: write` |
-| `twinshot-comment-approve.yml`と`twinshot-approve.yml` | 上と同じで、差分にチェックを入れると承認される | 上に加えて`actions: read` |
-| `twinshot-branch-report.yml` | 画像付きのレポートをブランチに置き、コメントからリンクする | `contents: write`、`pull-requests: write` |
-| `twinshot-pages.yml` | `report.html`をGitHub Pagesで公開し、コメントからリンクする | `contents: write`、`pull-requests: write` |
+| 例 | PRでの見え方 |
+|---|---|
+| `twinshot-comment-images.yml` | 画面ごとの画像と、差分ごとの比較画像をコメントする |
+| `twinshot-comment-approve.yml`と`twinshot-approve.yml` | 上に加えて、チェックを入れた差分を承認する（[コメントからの承認](#コメントからの承認)） |
+| `twinshot-branch-report.yml` | 画像付きのレポートをブランチに置き、コメントからリンクする |
+| `twinshot-pages.yml` | `report.html`をGitHub Pagesで公開し、コメントからリンクする |
 
-画像やレポートをブランチに置く例では、`twinshot-cleanup.yml`も入れてください。PRを閉じると、そのPRの画像を消します。
+どの例も`contents: write`と`pull-requests: write`の権限を使います。`twinshot-approve.yml`は`actions: read`も使います。
+
+`twinshot-cleanup.yml`も入れると、PRを閉じたときにそのPRの画像とレポートを消します。
 
 ## 導入
 
@@ -29,7 +31,7 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 
 ## コメントからの承認
 
-`twinshot-comment-approve.yml`は、差分を「Check to approve」のチェックボックスとしてコメントします。チェックを入れると`twinshot-approve.yml`が承認を記録してPRのブランチにコミットし、比べ直してコメントを書き換えます。
+差分は「Check to approve」のチェックボックス付きでコメントされます。チェックを入れると、承認をPRのブランチにコミットし、比べ直してコメントを書き換えます。
 
 ![PRのコメントの例（JetsnackのSnackDetail画面）。画面全体の画像の下に、差分がチェックボックスと画像付きで並ぶ](images/pr-comment.png)
 
@@ -37,7 +39,7 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 - 新しいpushの後に、古いコメントから承認することはできません。
 - `issue_comment`のワークフローは既定のブランチから動くので、`twinshot-approve.yml`はマージ後に有効になります。
 - このワークフローがpushしたコミットでは、ほかのワークフローは起動しません。
-- フォークからのPRは、コマンドで承認してください。
+- フォークからのPRは、[`twinshot approve`](usage.md#4-承認)で承認してコミットしてください。
 
 ## アクションの入力
 
