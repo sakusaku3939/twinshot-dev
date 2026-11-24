@@ -1,6 +1,6 @@
 # GitHub Actions連携
 
-GitHub Actionsで両プラットフォームの画面を描画して比べ、結果をPRに表示します。ひな形は[`examples/ci`](../examples/ci)にあります。
+GitHub Actionsで両プラットフォームの画面を描画して比べ、結果をPRに表示します。ワークフローのテンプレートは[`examples/ci`](../examples/ci)にあります。
 
 ## 構成
 
@@ -44,7 +44,7 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 | 入力 | 既定 | 内容 |
 |---|---|---|
 | `base` | （必須） | 基準のキャプチャのディレクトリ |
-| `target` | （必須） | 検査対象のキャプチャのディレクトリ |
+| `target` | （必須） | 比較対象のキャプチャのディレクトリ |
 | `approvals` | | 承認のディレクトリ |
 | `config` | | `twinshot.toml` |
 | `out` | `twinshot-out` | 出力先 |

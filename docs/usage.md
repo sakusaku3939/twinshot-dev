@@ -101,11 +101,11 @@ twinshot compare captures/android captures/ios --approvals twinshot-approvals --
 出力先（既定は`twinshot-out/`）に次を書き出します。
 
 - `report.json`：画面ごとの差分（`findings`）と注記（`notes`）
-- `<画面>.png`：基準、検査対象、異なる画素を並べた画像
-- `findings/<id>.png`：差分ごとに、該当箇所の基準と検査対象を並べた画像
+- `<画面>.png`：基準、比較対象、異なる画素を並べた画像
+- `findings/<id>.png`：差分ごとに、該当箇所の基準と比較対象を並べた画像
 - `report.html`（`--html`のとき）：差分と画像を1ページにまとめたもの
 
-![report.htmlの例（JetsnackのSnackDetail画面）。差分ごとに、基準と検査対象の該当箇所が並ぶ](images/report-html.png)
+![report.htmlの例（JetsnackのSnackDetail画面）。差分ごとに、基準と比較対象の該当箇所が並ぶ](images/report-html.png)
 
 ## 4. 承認
 
@@ -118,7 +118,7 @@ twinshot approve captures/android captures/ios \
 
 承認は、切り出し画像が変わらない間だけ有効です。同じ場所に後から入った変更は、また差分になります。
 
-コーディングエージェントには、人が指示したときに`approve`を実行させます。承認のディレクトリは、CODEOWNERSなどで人のレビューを必須にしてください。
+AIエージェントには、人が指示したときに`approve`を実行させます。承認のディレクトリは、CODEOWNERSなどで人のレビューを必須にしてください。
 
 ## 設定
 
