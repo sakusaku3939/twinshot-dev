@@ -1,7 +1,7 @@
 # Comments the result with each differing screen's comparison image and findings as a checklist (the images
 # are kept in the branch "twinshot-images"; twinshot-cleanup.yml removes them). Ticking a finding approves it
 # (twinshot-approve.yml commits the approval). Use with twinshot-approve.yml.
-# Needs .github/workflows/twinshot-capture.yml. See README.md in this directory.
+# Needs .github/workflows/twinshot-capture.yml. See docs/ci.md in the twinshot repository.
 name: twinshot
 
 on:

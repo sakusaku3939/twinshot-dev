@@ -1,7 +1,7 @@
 # Publishes report.html with GitHub Pages (from the branch "gh-pages", pr-<number>/) and comments a short
 # result linking to it. Set Settings > Pages > Source to "Deploy from a branch", gh-pages, / (root).
 # Pages sites are public unless the repository is on GitHub Enterprise Cloud with private Pages.
-# Needs .github/workflows/twinshot-capture.yml. See README.md in this directory.
+# Needs .github/workflows/twinshot-capture.yml. See docs/ci.md in the twinshot repository.
 name: twinshot
 
 on:

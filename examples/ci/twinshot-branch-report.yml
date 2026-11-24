@@ -1,6 +1,6 @@
 # Keeps the report in the branch "twinshot-reports" (pr-<number>/) as README.md with the images, which
 # GitHub shows as a page; comments a short result linking to it. twinshot-cleanup.yml removes it.
-# Needs .github/workflows/twinshot-capture.yml. See README.md in this directory.
+# Needs .github/workflows/twinshot-capture.yml. See docs/ci.md in the twinshot repository.
 name: twinshot
 
 on:
