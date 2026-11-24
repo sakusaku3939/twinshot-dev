@@ -15,18 +15,33 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 
 ### 表示
 
-結果の見せ方を1つ選びます。
+結果の見せ方を1つ選びます。どの例も`contents: write`と`pull-requests: write`の権限を使います。
 
-| 例 | PRでの見え方 |
-|---|---|
-| `twinshot-comment-images.yml` | 画面ごとの画像と、差分ごとの比較画像をコメントする |
-| `twinshot-comment-approve.yml`と`twinshot-approve.yml` | 上に加えて、チェックを入れた差分を承認する（[コメントからの承認](#コメントからの承認)） |
-| `twinshot-branch-report.yml` | 画像付きのレポートをブランチに置き、コメントからリンクする |
-| `twinshot-pages.yml` | `report.html`をGitHub Pagesで公開し、コメントからリンクする |
+#### `twinshot-comment-images.yml`
 
-権限は、どの例も`contents: write`と`pull-requests: write`、`twinshot-approve.yml`だけ`actions: read`も使います。
+画面ごとの画像と、差分ごとの比較画像をPRにコメントします。
 
-### 後片付け
+<img src="images/pr-comment-images.png" alt="画像付きのPRコメント。画面ごとの一覧の下に、画面全体の比較画像と差分ごとの画像が並ぶ" width="450">
+
+#### `twinshot-comment-approve.yml`と`twinshot-approve.yml`
+
+上のコメントに加えて、チェックを入れた差分を承認します（[コメントからの承認](#コメントからの承認)）。`twinshot-approve.yml`は`actions: read`の権限も使います。
+
+<img src="images/pr-comment.png" alt="承認できるPRコメント。差分がチェックボックスと画像付きで並ぶ" width="450">
+
+#### `twinshot-branch-report.yml`
+
+画像付きのレポートをブランチ`twinshot-reports`に置き、コメントからリンクします。
+
+<img src="images/pr-branch-report.png" alt="一覧だけのPRコメントと、リンク先のブランチに置かれた画像付きのレポート" width="450">
+
+#### `twinshot-pages.yml`
+
+`report.html`をGitHub Pagesで公開し、コメントからリンクします。
+
+<img src="images/report-html.png" alt="GitHub Pagesで公開されるreport.html。差分ごとに、基準と比較対象の該当箇所が並ぶ" width="450">
+
+### 後片付け（任意）
 
 `twinshot-cleanup.yml`を入れると、PRを閉じたときにそのPRの画像とレポートをブランチから消します。
 
@@ -55,8 +70,6 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 ## コメントからの承認
 
 差分は「Check to approve」のチェックボックス付きでコメントされます。チェックを入れると、承認をPRのブランチにコミットし、比べ直してコメントを書き換えます。
-
-![PRのコメントの例（JetsnackのSnackDetail画面）。画面全体の画像の下に、差分がチェックボックスと画像付きで並ぶ](images/pr-comment.png)
 
 使える条件：
 
