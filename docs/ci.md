@@ -4,18 +4,31 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 
 ## 構成
 
-描画（`twinshot-capture.yml`）→ 比較（`action.yml`）→ 表示（例から1つ選ぶ）の順に動きます。
+描画 → 比較 → 表示の順に動きます。
 
-| ファイル | 役割 | 導入 |
-|---|---|---|
-| `twinshot-capture.yml` | AndroidはLinux上のRobolectric、iOSはmacOSのシミュレータで描画し、成果物`captures-android`、`captures-ios`にする | 必須 |
-| `twinshot-comment-images.yml` | 画面ごとの画像と、差分ごとの比較画像をPRにコメントする | 表示の例から1つ |
-| `twinshot-comment-approve.yml`と`twinshot-approve.yml` | 上に加えて、チェックを入れた差分を承認する（[コメントからの承認](#コメントからの承認)） | 〃 |
-| `twinshot-branch-report.yml` | 画像付きのレポートをブランチに置き、コメントからリンクする | 〃 |
-| `twinshot-pages.yml` | `report.html`をGitHub Pagesで公開し、コメントからリンクする | 〃 |
-| `twinshot-cleanup.yml` | PRを閉じたときに、そのPRの画像とレポートを消す | 任意 |
+### 描画と比較
+
+| ファイル | 内容 |
+|---|---|
+| `twinshot-capture.yml` | AndroidはLinux上のRobolectric、iOSはmacOSのシミュレータで描画し、成果物`captures-android`、`captures-ios`にする |
+| `action.yml`（リポジトリ直下） | twinshotをビルドして比べ、結果を成果物にする（[入力と出力](#アクションの入力と出力)） |
+
+### 表示
+
+結果の見せ方を1つ選びます。
+
+| 例 | PRでの見え方 |
+|---|---|
+| `twinshot-comment-images.yml` | 画面ごとの画像と、差分ごとの比較画像をコメントする |
+| `twinshot-comment-approve.yml`と`twinshot-approve.yml` | 上に加えて、チェックを入れた差分を承認する（[コメントからの承認](#コメントからの承認)） |
+| `twinshot-branch-report.yml` | 画像付きのレポートをブランチに置き、コメントからリンクする |
+| `twinshot-pages.yml` | `report.html`をGitHub Pagesで公開し、コメントからリンクする |
 
 権限は、どの例も`contents: write`と`pull-requests: write`、`twinshot-approve.yml`だけ`actions: read`も使います。
+
+### 後片付け
+
+`twinshot-cleanup.yml`を入れると、PRを閉じたときにそのPRの画像とレポートをブランチから消します。
 
 ## 導入
 
@@ -45,13 +58,16 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
 
 ![PRのコメントの例（JetsnackのSnackDetail画面）。画面全体の画像の下に、差分がチェックボックスと画像付きで並ぶ](images/pr-comment.png)
 
-| 条件 | 内容 |
-|---|---|
-| 承認できる人 | リポジトリへの書き込み権限を持つ人だけ |
-| 古いコメント | 新しいpushの後は、古いコメントから承認できない |
-| 有効になる時期 | `issue_comment`は既定のブランチから動くため、`twinshot-approve.yml`のマージ後 |
-| 承認のコミット | ほかのワークフローを起動しない |
-| フォークからのPR | 使えない。[`twinshot approve`](usage.md#4-承認)で承認してコミットする |
+使える条件：
+
+- 承認できるのは、リポジトリへの書き込み権限を持つ人だけです。
+- `issue_comment`は既定のブランチから動くため、`twinshot-approve.yml`はマージ後に有効になります。
+- フォークからのPRでは使えません。[`twinshot approve`](usage.md#4-承認)で承認してコミットしてください。
+
+動作：
+
+- 新しいpushの後は、古いコメントから承認できません。
+- 承認のコミットでは、ほかのワークフローは起動しません。
 
 ## アクションの入力と出力
 
