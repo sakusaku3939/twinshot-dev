@@ -20,7 +20,7 @@ twinshotは、元の画面と実装した画面を比較し、差分をAIエー�
 
 #### 📱 デザイン差分の検出
 
-フォントの字形やOS標準コントロールの違いは除きます。
+フォントの字形やOS標準のUIコンポーネント（スイッチ、スライダーなど）の見た目の違いは除きます。
 
 ![JetsnackのSnackDetail画面（左、Android）と、そのSwiftUI移植版（中、iOS）を比べた結果。右は異なる画素](docs/images/report-screen.png)
 <sub>例：[Jetsnack](https://github.com/android/compose-samples/tree/main/Jetsnack)（Android）と[SwiftUI移植版](examples/jetsnack)（iOS）</sub>
@@ -51,8 +51,8 @@ AndroidはJVM上で、iOSはシミュレータ上のテストで、それぞれ�
 
 - AndroidとiOSの双方向での比較（レイアウト、色、形、画像）
 - 文字の比較（文字列、サイズ、位置、色、行数）
-- OS標準コントロールの配置の比較
-- AIエージェントによる修正に向けた、差分の座標とコンポーネント名の報告 → [Agent Skils](skills/twinshot/SKILL.md)）
+- OS標準のUIコンポーネントの配置の比較
+- AIエージェントによる修正に向けた、差分の座標とコンポーネント名の報告 → [Agent Skills](skills/twinshot/SKILL.md)
 - 意図した差分を残すための人間の承認・記録
 
 ### 非対応

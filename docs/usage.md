@@ -126,7 +126,7 @@ twinshot approve captures/android captures/ios \
 
 | 項目 | 既定 | 意味 |
 |---|---|---|
-| `position` | 2.0 | OS標準のコントロールの位置の許容差（dp/pt） |
+| `position` | 2.0 | OS標準のUIコンポーネントの位置の許容差（dp/pt） |
 | `text_position` | 1.0 | 文字の位置の許容差（dp/pt） |
 | `size` | 2.0 | 文字の大きさの許容差（dp/pt） |
 | `color_delta_e` | 3.0 | 色の許容差（CIELAB ΔE） |

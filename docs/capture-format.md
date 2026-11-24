@@ -24,14 +24,14 @@
 |---|---|
 | `scale` | 論理単位（dp / pt）あたりのスクリーンショットの画素数。 |
 | `size` | 論理単位での描画の大きさ。 |
-| `elements` | 文字の枠とOS標準のコントロール。順序は問いません。 |
+| `elements` | 文字の枠とOS標準のUIコンポーネント。順序は問いません。 |
 | `components` | 省略可。アプリのcomposableまたはSwiftUIのビュー：`name`、`source`（`File.kt:line`。iOSでは空）、`frame`、`path`（そのコンポーネントを含むアプリのcomposable）。差分に名前を付けるためだけに使います。 |
 
 ## 要素の項目
 
 | 項目 | 意味 |
 |---|---|
-| `kind` | `text`、またはOS標準のコントロールの`switch`、`checkbox`、`radio`、`slider`、`progress`、`picker`、`textfield`。 |
+| `kind` | `text`、またはOS標準のUIコンポーネントの`switch`、`checkbox`、`radio`、`slider`、`progress`、`picker`、`textfield`。 |
 | `frame` | 論理単位での`[x, y, 幅, 高さ]`。 |
 | `text` | `kind: text`では必須の文字列。範囲を位置で対応付けたあと、完全一致で比べます。 |
 

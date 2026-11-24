@@ -15,7 +15,7 @@
 ## iOSの内部API
 
 - iOSの文字の読み取りは、SwiftUIの内部API（view-debug）に依存しています。確認したのはiOS 26.5です。
-- OS標準のコントロールはUIKitのクラスで探しますが、この対応はAppleが保証していません。iOSの更新で変わると、[`NativeControlsTests`](../../ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift)が失敗します。
+- OS標準のUIコンポーネントはUIKitのクラスで探しますが、この対応はAppleが保証していません。iOSの更新で変わると、[`NativeControlsTests`](../../ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift)が失敗します。
 - メニュー形式の選択（`.pickerStyle(.menu)`）とGaugeは見つけられず、画素で比べます。
 - UIKitが描くナビゲーションタイトルは文字として読み取れないので、画素で比べます。
 
