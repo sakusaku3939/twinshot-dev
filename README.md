@@ -27,7 +27,7 @@ twinshotは、元の画面と実装した画面を比較し、差分をAIエー�
 
 #### 🤖 AIエージェントが直せる形で報告
 
-差分を座標とコンポーネント名付きの文で出すため、余白や色の小さなずれまで揃えられます。
+差分の位置と内容を、座標とコンポーネント名付きのテキストで報告します。AIエージェントはこの情報をもとに修正箇所を特定し、比較対象のUIを元のデザインに合わせて修正できます。
 
 ```
 $ twinshot compare captures/android captures/ios
@@ -37,7 +37,7 @@ FAIL detail: 11 finding(s), 73% pixel-compared (text 27%, controls 0%)
   ...
 ```
 
-差分ごとに、AndroidとiOSの該当箇所を並べた画像も出力します。
+差分ごとに、基準と比較対象の該当箇所を並べた画像も出力します。
 
 ![戻るボタンの円が、Androidでは48dp、iOSでは36dpで描かれている差分の画像](docs/images/finding.png)
 
