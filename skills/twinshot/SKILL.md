@@ -3,7 +3,7 @@ name: twinshot
 description: twinshotの比較結果を読み、AndroidとiOSで移植した画面の見た目の差を、移植先のコードを直して解消する。twinshot compareの差分（report.json）を直すとき、移植した画面を元の画面に合わせるときに使う。
 ---
 
-# twinshotで移植先の画面を直す
+# twinshot
 
 比較の1つ目の引数が基準（元の画面）、2つ目が比較対象（移植先）です。直すのは比較対象のコードです。
 
