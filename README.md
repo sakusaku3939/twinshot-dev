@@ -37,7 +37,7 @@ FAIL detail: 11 finding(s), 73% pixel-compared (text 27%, controls 0%)
   ...
 ```
 
-差分ごとに、基準と比較対象の該当箇所を並べた画像も出力します。
+差分ごとに、基準と比較対象の該当箇所を並べた画像も出力します。`--html`を付けると、差分の一覧と画像を1ページのHTMLレポートにまとめます。
 
 ![戻るボタンの円が、Androidでは48dp、iOSでは36dpで描かれている差分の画像](docs/images/finding.png)
 
@@ -61,14 +61,6 @@ AndroidはJVM上で、iOSはシミュレータ上でテストを実行し、そ�
 - 影、アニメーションの比較
 - 同じプラットフォームでの変更前後の比較
 
-## 結果の確認
-
-- **HTMLレポート**：差分の一覧と、差分ごとに基準と比較対象を並べた画像を、1ページにまとめて出力します（`--html`）。
-- **PRコメント**：GitHub Actionsで比較し、差分の画像をPRのコメントに表示します。チェックボックスにチェックを入れると、その差分を承認できます。
-- **専用ブランチ、GitHub Pages**：画像付きのレポートを専用ブランチのMarkdownやGitHub Pagesに置き、PRからリンクします。
-
-設定方法は[GitHub Actions連携](docs/ci.md)を参照してください。
-
 ## クイックスタート
 
 JDK 17以上が必要です。
@@ -78,13 +70,26 @@ JDK 17以上が必要です。
 3. **比べる**：Gradleプラグインの`twinshotCompare`タスクか、`twinshot compare`コマンドで比べます。
 4. **承認**：意図した差分は`twinshot approve`で記録し、コミットしてレビューします。
 
+## GitHub Actions連携
+
+PRごとに比較し、結果をPRに表示します。
+
+- **PRコメント**：差分の画像をコメントに表示します。チェックボックスにチェックを入れると、その差分を承認できます。
+- **専用ブランチ / GitHub Pages**：画像付きのレポートを専用ブランチのMarkdownやGitHub Pagesに置き、PRからリンクします。
+
+設定方法は[GitHub Actions連携](docs/ci.md)を参照してください。
+
+## サンプル
+
+- [プロフィール画面](examples/README.md)：同じ画面をComposeとSwiftUIで実装し、意図的に入れた3か所の差を検出する例
+- [Jetsnack](examples/jetsnack)：[Jetsnack](https://github.com/android/compose-samples/tree/main/Jetsnack)の商品詳細画面とカート画面をSwiftUIへ移植し、比べる例
+
 ## ドキュメント
 
 - [利用ガイド](docs/usage.md)
 - [GitHub Actions連携](docs/ci.md)
 - [比較の仕組み](docs/how-it-works.md)
 - [キャプチャ形式](docs/capture-format.md)
-- [サンプルアプリ](examples/README.md)
 
 ## ライセンス
 
