@@ -68,12 +68,12 @@ AndroidはJVM上で、iOSはシミュレータ上でテストを実行し、そ�
 
 ## クイックスタート
 
-JDK 17以上が必要です。
+JDK 17以上が必要です。インストール方法と設定項目は[利用ガイド](docs/usage.md)を参照してください。
 
-1. **アプリ側の準備**：テストで共通のフォントを指定し、影を無効にできるようにします。
-2. **描画**：ComposeはRobolectricのテストで、SwiftUIはアプリをホストにした単体テストで描画し、キャプチャを書き出します。
-3. **比べる**：Gradleプラグインの`twinshotCompare`タスクか、`twinshot compare`コマンドで比べます。
-4. **承認**：意図した差分は`twinshot approve`で記録し、コミットしてレビューします。
+1. **[アプリ側の準備](docs/usage.md#1-アプリ側の準備)**：テスト用に共通のフォントを指定し、影を無効化できるように設定します。
+2. **[描画](docs/usage.md#2-描画)**：ComposeはRobolectricのテスト、SwiftUIはホストアプリケーションを設定した単体テストで描画し、キャプチャを書き出します。
+3. **[比べる](docs/usage.md#3-比べる)**：Gradleプラグインの`twinshotCompare`タスク、または`twinshot compare`コマンドでキャプチャを比較します。
+4. **[承認](docs/usage.md#4-承認)**：意図した差分は`twinshot approve`で記録し、Gitにコミットしてレビューに出します。
 
 ## GitHub Actions連携
 
