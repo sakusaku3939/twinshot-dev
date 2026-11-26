@@ -110,7 +110,7 @@ object TwinshotPreviews {
      * that apps need no font switch for tests. Resolver is sealed for Kotlin
      * but a plain interface on the JVM, so it is implemented with a proxy.
      */
-    private fun testFontResolver(base: FontFamily.Resolver, font: FontFamily): FontFamily.Resolver =
+    internal fun testFontResolver(base: FontFamily.Resolver, font: FontFamily): FontFamily.Resolver =
         Proxy.newProxyInstance(base.javaClass.classLoader, arrayOf(FontFamily.Resolver::class.java)) { _, method, args ->
             val replaced = arrayOf<Any?>(*args.orEmpty())
             if (replaced.isNotEmpty() && (replaced[0] == null || replaced[0] is FontFamily)) replaced[0] = font

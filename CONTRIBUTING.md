@@ -16,6 +16,8 @@ iOSのキャプチャ部分を変えたら、シミュレータでテストを�
 TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 xcodebuild test -scheme TwinshotCapture -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
+Androidのキャプチャ部分を変えたら、`examples/android/gradlew -p examples/android :twinshot-capture:testDebugUnitTest :app:testDebugUnitTest`を通してください。
+
 描画に影響する変更では`examples/run-demo.sh`（Xcode、起動済みのシミュレータ、xcodegen、JDKが必要）も実行し、結果をPRに載せてください。
 
 ## 構成

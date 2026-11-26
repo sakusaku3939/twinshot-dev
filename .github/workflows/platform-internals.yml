@@ -1,0 +1,109 @@
+# Captures rely on what an Xcode or Compose release can break without notice:
+# listing and reading #Preview through Swift runtime internals (iOS), and
+# replacing every font through a proxy of a Kotlin-sealed interface (Android).
+# Runs on pull requests, and weekly to catch new Xcode and Compose releases;
+# a failed weekly run opens an issue.
+name: Platform internals
+
+on:
+  pull_request:
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compose: [pinned, latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # The tests compile against the pinned Compose and run on the latest one.
+      - if: matrix.compose == 'latest'
+        run: |
+          bom=$(curl -sf https://dl.google.com/android/maven2/androidx/compose/compose-bom/maven-metadata.xml | sed -n 's:.*<release>\(.*\)</release>.*:\1:p')
+          test -n "$bom"
+          echo "Compose BOM $bom"
+          echo "GRADLE_ARGS=-PcomposeBom=$bom -Pandroid.dependency.useConstraints=false" >> "$GITHUB_ENV"
+      - run: |
+          # shellcheck disable=SC2086  # GRADLE_ARGS is a list of arguments
+          examples/android/gradlew -p examples/android --quiet :twinshot-capture:testDebugUnitTest $GRADLE_ARGS
+      # The example app's previews, captured end to end.
+      - if: matrix.compose == 'pinned'
+        run: examples/android/gradlew -p examples/android --quiet :app:testDebugUnitTest
+
+  xcode-versions:
+    runs-on: macos-latest
+    outputs:
+      versions: ${{ steps.list.outputs.versions }}
+    steps:
+      # Every Xcode on the runner image (betas included) that has an iPhone simulator.
+      - id: list
+        run: |
+          versions=$(for app in /Applications/Xcode_*.app; do
+            real=$(realpath "$app")
+            if DEVELOPER_DIR="$real/Contents/Developer" xcrun simctl list devices available | grep -q 'iPhone.* Pro ('; then
+              echo "$real"
+            fi
+          done | sort -u | jq -R . | jq -cs .)
+          echo "$versions"
+          test "$versions" != "[]"
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+
+  ios:
+    needs: xcode-versions
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        xcode: ${{ fromJSON(needs.xcode-versions.outputs.versions) }}
+    env:
+      DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
+      TEST_RUNNER_SWIFTUI_VIEW_DEBUG: "287"
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      # A 3x iPhone of the newest iOS this Xcode has.
+      - run: |
+          xcodebuild -version
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key)[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone.* Pro$"))] | last | .udid')
+          test "$udid" != null
+          xcrun simctl bootstatus "$udid" -b
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+      - run: xcodebuild test -quiet -scheme TwinshotCapture -destination "id=$UDID"
+      # Lists and reads the example app's previews (PreviewReadingTests) and captures them.
+      - working-directory: examples/ios
+        run: |
+          xcodegen generate --quiet
+          xcodebuild test -quiet -project ProfileApp.xcodeproj -scheme ProfileApp -destination "id=$UDID"
+        env:
+          TEST_RUNNER_TWINSHOT_OUT: ${{ runner.temp }}/captures
+          TEST_RUNNER_TWINSHOT_FONTS: ${{ github.workspace }}/fonts
+
+  report:
+    needs: [android, xcode-versions, ios]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: 週次の内部API検査が失敗しました
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title $TITLE" --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment --repo "$GITHUB_REPOSITORY" "$issue" --body "再び失敗しました: $URL"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "新しいXcodeまたはComposeで、#Previewの読み取りかフォントの置き換えが動かなくなった可能性があります。失敗したジョブを確認してください: $URL"
+          fi

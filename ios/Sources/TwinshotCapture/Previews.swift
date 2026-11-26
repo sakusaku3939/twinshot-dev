@@ -27,6 +27,8 @@ extension Twinshot {
     public enum PreviewError: Error, CustomStringConvertible {
         case missingEnvironment(String)
         case invalidPreview(String)
+        /// Previews could not be read as twinshot expects; the Xcode version is likely unsupported.
+        case unsupported(String)
         case failed([String])
 
         public var description: String {
@@ -35,6 +37,8 @@ extension Twinshot {
                 return "\(name) is not set; launch tests with TEST_RUNNER_\(name)"
             case let .invalidPreview(reason):
                 return reason
+            case let .unsupported(reason):
+                return "cannot read #Preview: \(reason)"
             case let .failed(errors):
                 return errors.joined(separator: "\n")
             }
@@ -67,35 +71,73 @@ extension Twinshot {
 
         var screens: [String: String] = [:]
         var errors: [String] = []
-        for registry in previewRegistries() {
-            let location = "\(registry.fileID.split(separator: "/").last ?? ""):\(registry.line)"
+        for entry in try previewEntries() {
             do {
-                let preview = try registry.makePreview()
-                let name = child(preview, "displayName") as? String
-                let hasTraits = (child(preview, "traits").map { Mirror(reflecting: $0).children.count } ?? 0) > 0
                 let screen: String
-                if let name, name.hasPrefix(prefix) {
+                if let name = entry.name, name.hasPrefix(prefix) {
                     screen = String(name.dropFirst(prefix.count))
                     guard !screen.isEmpty, !screen.contains("/") else { throw PreviewError.invalidPreview("invalid twinshot screen name") }
-                    guard !hasTraits else { throw PreviewError.invalidPreview("twinshot does not apply preview traits; remove them from this preview") }
-                } else if all, !hasTraits {
-                    screen = location + (name.map { "[\($0)]" } ?? "")
+                    guard !entry.hasTraits else { throw PreviewError.invalidPreview("twinshot does not apply preview traits; remove them from this preview") }
+                } else if all, !entry.hasTraits {
+                    screen = entry.location + (entry.name.map { "[\($0)]" } ?? "")
                 } else {
                     continue
                 }
                 if let other = screens[screen] {
                     throw PreviewError.invalidPreview("\(prefix)\(screen) is also the name of the preview at \(other)")
                 }
-                screens[screen] = location
-                let view = try previewView(preview)
+                screens[screen] = entry.location
+                let view = try previewView(entry.preview)
                 try capture(size: size, scale: scale, to: URL(fileURLWithPath: out).appendingPathComponent(screen)) {
                     wrap(view)
                 }
             } catch {
-                errors.append("\(location): \(error)")
+                errors.append("\(entry.location): \(error)")
             }
         }
         if !errors.isEmpty { throw PreviewError.failed(errors) }
+        if screens.isEmpty {
+            throw PreviewError.invalidPreview(all ? "no #Preview without traits was found" : "no #Preview is named \(prefix)<screen>")
+        }
+    }
+
+    /// A `#Preview` and what twinshot reads from it.
+    struct PreviewEntry {
+        /// `<file>:<line>` of the `#Preview`.
+        let location: String
+        let name: String?
+        let hasTraits: Bool
+        let preview: Preview
+    }
+
+    /// Every `#Preview` in the app bundle. Reading them relies on internals,
+    /// so anything unexpected is an error rather than a preview left out.
+    static func previewEntries() throws -> [PreviewEntry] {
+        let registries = previewRegistries()
+        guard !registries.isEmpty else {
+            throw PreviewError.unsupported("no #Preview was found in the app; if it has some, previews cannot be listed with this Xcode")
+        }
+        return try registries.map { registry in
+            let location = "\(registry.fileID.split(separator: "/").last ?? ""):\(registry.line)"
+            let preview = try registry.makePreview()
+            let name = try field(preview, "displayName")
+            guard name == nil || name is String else {
+                throw PreviewError.unsupported("\(location): the preview name is not a string")
+            }
+            guard let traits = try field(preview, "traits"), Mirror(reflecting: traits).displayStyle == .collection else {
+                throw PreviewError.unsupported("\(location): the preview traits are not a list")
+            }
+            return PreviewEntry(location: location, name: name as? String, hasTraits: !Mirror(reflecting: traits).children.isEmpty, preview: preview)
+        }
+    }
+
+    /// The stored property `label` of `value`, with an optional unwrapped.
+    private static func field(_ value: Any, _ label: String) throws -> Any? {
+        guard let found = Mirror(reflecting: value).children.first(where: { $0.label == label })?.value else {
+            throw PreviewError.unsupported("\(type(of: value)) has no \(label)")
+        }
+        let mirror = Mirror(reflecting: found)
+        return mirror.displayStyle == .optional ? mirror.children.first?.value : found
     }
 
     static func previewView(_ preview: Preview) throws -> AnyView {

@@ -18,12 +18,19 @@
 - OS標準のUIコンポーネントはUIKitのクラスで探しますが、この対応はAppleが保証していません。iOSの更新で変わると、[`NativeControlsTests`](../../ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift)が失敗します。
 - メニュー形式の選択（`.pickerStyle(.menu)`）とGaugeは見つけられず、画素で比べます。
 - UIKitが描くナビゲーションタイトルは文字として読み取れないので、画素で比べます。
-- `#Preview`の一覧と中身には公開APIがありません。Swiftのランタイムの型情報（`PreviewRegistry`への準拠の記録）と、`DeveloperToolsSupport.Preview`のリフレクションで読み取っています。確認したのはXcode 27.2です。
+- `#Preview`の一覧と中身には公開APIがありません。Swiftのランタイムの型情報（`PreviewRegistry`への準拠の記録）と、`DeveloperToolsSupport.Preview`のリフレクションで読み取っています。確認したのはXcode 27.2です。読み取れないときは、プレビューを飛ばさずエラーにします。
 
 ## プレビュー
 
 - 比べるのは、ほかの設定を持たない1つの状態のプレビューだけです。ダークモード、文字倍率、画面サイズなどのプレビューの設定とSwiftUIのtraitsは反映しません。
 - Androidのフォントの置き換えは、Composeの`FontFamily.Resolver`をJVMのプロキシで実装しています。Kotlinからは継承できない（sealed）インターフェースのため、Composeの更新で動かなくなる可能性があります。
+
+## 内部APIの検査
+
+上の2つは、[`platform-internals.yml`](../../.github/workflows/platform-internals.yml)で、PRごとと毎週月曜に検査します。週次の実行が失敗すると、Issueを作ります（同じIssueが開いていればコメントを足します）。
+
+- **iOS**：macOSランナーに入っている、iPhoneのシミュレータがあるすべてのXcode（ベータを含む）で、`PreviewReadingTests`（名前あり、名前なし、traits付きのプレビューを読めるか）とキャプチャを実行します。
+- **Android**：`FontReplacementTest`（システム既定、組み込み、アプリ独自のフォントがテスト用フォントと同じに描かれるか）を、固定のComposeと、最新のCompose（実行時だけ差し替え）で実行します。
 
 ## 判定
 
