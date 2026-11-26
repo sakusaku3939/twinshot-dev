@@ -264,3 +264,7 @@ private struct RoundJetsnackButton: View {
             .clipShape(Capsule())
     }
 }
+
+#Preview("twinshot:detail") {
+    SnackDetailScreen()
+}

@@ -37,7 +37,7 @@ import java.io.File
  * Layout Inspector uses). Findings are named after them.
  */
 @OptIn(UiToolingDataApi::class)
-object Twinshot {
+internal object Twinshot {
     const val SCHEMA = "twinshot/capture@4"
 
     fun capture(

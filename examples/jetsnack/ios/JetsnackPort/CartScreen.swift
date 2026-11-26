@@ -161,3 +161,7 @@ struct CheckoutBar: View {
         .background(JetsnackColors.uiBackgroundNearOpaque)
     }
 }
+
+#Preview("twinshot:cart") {
+    CartScreen()
+}

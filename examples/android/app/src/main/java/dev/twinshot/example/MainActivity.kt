@@ -20,12 +20,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,9 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -46,17 +43,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val mutated = intent.getBooleanExtra("twinshotMutate", false)
-        setContent { AppTheme { ProfileScreen(mutated) } }
+        setContent { ProfileScreen(mutated) }
     }
-}
-
-/**
- * The app's single typography entry point. Tests pass a font family here so
- * that both platforms render text with the same font.
- */
-@Composable
-fun AppTheme(fontFamily: FontFamily = FontFamily.Default, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = fontFamily), content = content)
 }
 
 private val Ink = Color(0xFF1B1F3B)
@@ -186,3 +174,11 @@ private fun NotificationsRow() {
         )
     }
 }
+
+@Preview(name = "twinshot:profile")
+@Composable
+private fun ProfilePreview() = ProfileScreen(mutated = false)
+
+@Preview(name = "twinshot:profile-mutated")
+@Composable
+private fun ProfileMutatedPreview() = ProfileScreen(mutated = true)

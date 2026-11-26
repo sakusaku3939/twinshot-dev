@@ -37,52 +37,64 @@ jvm/gradlew -p jvm :twinshot-core:installDist
 
 ## 1. アプリ側の準備
 
-テスト時に共通のフォントへ切り替えられるよう、フォントの指定を1か所にまとめます。
+比べる画面ごとに、両OSで同じ名前`twinshot:<画面>`を付けたプレビューを用意します。twinshotはこの名前で画面を対応付けます。
 
-- **Compose**：テーマのcomposableで`LocalTextStyle`にフォントファミリーを渡し、テストでもそのテーマを使う
-- **SwiftUI**：環境値からフォントを読み取る1つのmodifierに、文字スタイルの設定をまとめる（[`AppFont.swift`](../examples/ios/ProfileApp/AppFont.swift)）
+- **Compose**：`@Preview(name = "twinshot:profile")`
+- **SwiftUI**：`#Preview("twinshot:profile")`
+
+プレビューはテストで決めた画面サイズで描画します。Composeの`widthDp`、`heightDp`、`uiMode`、`fontScale`、`locale`、`device`と、SwiftUIのtraitsは反映しないので、`twinshot:`のプレビューに付けるとエラーになります。
+
+文字はテスト用フォントで描きます。
+
+- **Compose**：アプリの変更は要りません。描画するときに、すべてのフォント指定をテスト用フォントに置き換えます。
+- **SwiftUI**：環境値からフォントを読み取る1つのmodifierに、文字スタイルの設定をまとめます（[`AppFont.swift`](../examples/ios/ProfileApp/AppFont.swift)）。テストからその環境値にテスト用フォントを渡します。
 
 文字サイズは整数にし、テストでは影を無効にしてください。
 
 ## 2. 描画
 
-画面の名前は両側でそろえます。twinshotは出力ディレクトリの名前で画面を対応付けます。
+`twinshot:`の付いたプレビューを、テストで1つずつ描画します。テストは1回書けば済み、プレビューを足しても書き足す必要はありません。
 
 ### Android
 
-Robolectricで描画します（`android/capture`）。
+Robolectricで描画します（`android/capture`）。プレビューは[ComposablePreviewScanner](https://github.com/sergio-sastre/ComposablePreviewScanner)で探します。
 
 ```kotlin
-@RunWith(AndroidJUnit4::class)
+@RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w402dp-h874dp-xxhdpi")
-class CaptureTest {
+class PreviewCaptureTest(private val preview: TwinshotPreview) {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun previews() = TwinshotPreviews.scan("com.example.app")
+    }
+
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun profile() = Twinshot.capture(rule, File(out, "profile")) {
-        AppTheme(testFont) { ProfileScreen() }
-    }
+    @Test fun capture() = TwinshotPreviews.capture(rule, preview)
 }
 ```
 
-`sources`にアプリのソースディレクトリを渡すと、差分にcomposableの名前とソースの行番号が付きます（例：`in Icon (Snacks.kt:121) in Row > IconButton`）。
+テストのタスクには、システムプロパティ`twinshot.out`（出力先）と`twinshot.fonts`（テスト用フォントのディレクトリ）を設定します（[例](../examples/android/app/build.gradle.kts)）。`twinshot.sources`にアプリのソースディレクトリを渡すと、差分にcomposableの名前とソースの行番号が付きます（例：`in Icon (Snacks.kt:121) in Row > IconButton`）。
+
+プレビューの外側に必要なもの（画面が読むCompositionLocalなど）があるときは、`capture`の最後の引数で、すべてのプレビューをまとめて包みます（[Jetsnackの例](../examples/jetsnack/android/PreviewCaptureTest.kt)）。
 
 ### iOS
 
-アプリをホストにした単体テストで、`TwinshotCapture` Swiftパッケージを使います。テスト用フォントを登録してから描画します。
+アプリをホストにした単体テストで、`TwinshotCapture` Swiftパッケージを使います。テスト用フォントを登録してから、プレビューを描画します。
 
 ```swift
-func testProfile() throws {
-    try Twinshot.capture(
-        size: CGSize(width: 402, height: 874),
-        to: URL(fileURLWithPath: out).appendingPathComponent("profile")
-    ) {
-        ProfileScreen().environment(\.appFontFaces, testFaces)
+func testPreviews() throws {
+    try Twinshot.capturePreviews(size: CGSize(width: 402, height: 874)) {
+        $0.environment(\.appFontFaces, Twinshot.testFaces)
     }
 }
 ```
 
-テストは環境変数`SWIFTUI_VIEW_DEBUG=287`を付けて起動します。xcodebuildでは`TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287`を設定します。
+最後の引数で、すべてのプレビューをまとめて包みます。ここでアプリのフォントの環境値にテスト用フォントを渡します。
+
+テストは環境変数`SWIFTUI_VIEW_DEBUG=287`、`TWINSHOT_OUT`（出力先）、`TWINSHOT_FONTS`（テスト用フォントのディレクトリ）を付けて起動します。xcodebuildでは、それぞれ先頭に`TEST_RUNNER_`を付けて設定します。
 
 ## 3. 比べる
 
@@ -119,6 +131,25 @@ twinshot approve captures/android captures/ios \
 承認は、切り出し画像が変わらない間だけ有効です。同じ場所に後から入った変更は、また差分になります。
 
 AIエージェントには、人が指示したときに`approve`を実行させます。承認のディレクトリは、CODEOWNERSなどで人のレビューを必須にしてください。
+
+## 既存アプリへの導入
+
+すでに両OSにプレビューがあるアプリでは、`twinshot pair`で対応するプレビューの候補を探せます。
+
+1. 両側のテストで、すべてのプレビューを描画します。Androidは`TwinshotPreviews.scan("com.example.app", all = true)`、iOSは`Twinshot.capturePreviews(size: ..., all: true)`です。`twinshot:`のないプレビューは、関数名（`CartKt.CartPreview[default]`）や、ファイルと行（`CartScreen.swift:165`）を名前にして書き出します。プレビューの設定やtraitsを持つプレビューは、ほかのプレビューの変種として除きます。
+2. `twinshot pair`で、片側にしかない画面どうしの組の候補を出します。表示している文字列と画像の近さで組を選び、両側に付ける名前を提案します。
+
+   ```
+   $ twinshot pair captures/android captures/ios
+   CartKt.CartPreview[default] <-> CartScreen.swift:165  (text 0.91, image 1.00)
+     name both previews "twinshot:cart"
+   no candidate in the target for ButtonKt.ButtonPreview[default]
+   ```
+
+3. 候補を確かめ、正しい組の両側のプレビューに`twinshot:<画面>`を付けます。`pair`はファイルを書き換えません。
+4. `all`を外して描画し直し、`twinshot compare`で片側だけの画面（`screen is not in the target`、`screen is only in the target`）がないことを確かめます。
+
+導入した後に画面を足すときは、両OSのプレビューに同じ名前を付けます。片側にだけ名前を付けた画面は`compare`で報告されるので、そのときも`pair`で相手の候補を探せます。
 
 ## 設定
 

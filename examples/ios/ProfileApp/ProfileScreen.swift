@@ -123,3 +123,11 @@ extension Color {
         )
     }
 }
+
+#Preview("twinshot:profile") {
+    ProfileScreen(mutated: false)
+}
+
+#Preview("twinshot:profile-mutated") {
+    ProfileScreen(mutated: true)
+}

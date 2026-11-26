@@ -17,11 +17,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      # Adjust: the module and the test classes that call Twinshot.capture.
+      # Adjust: the module and the test class that captures the twinshot: previews.
       - env:
           FONTS: ${{ steps.files.outputs.fonts }}
         run: >
-          ./gradlew :app:testDebugUnitTest --tests '*CaptureTest*'
+          ./gradlew :app:testDebugUnitTest --tests '*PreviewCaptureTest'
           -PtwinshotOut="$PWD/captures/android"
           -PtwinshotFonts="$FONTS"
       - uses: actions/upload-artifact@v4
