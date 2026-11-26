@@ -1,12 +1,11 @@
 # Captures rely on what an Xcode or Compose release can break without notice:
 # listing and reading #Preview through Swift runtime internals (iOS), and
 # replacing every font through a proxy of a Kotlin-sealed interface (Android).
-# Runs on pull requests, and weekly to catch new Xcode and Compose releases;
-# a failed weekly run opens an issue.
+# Runs weekly to catch new Xcode and Compose releases, and on demand; a failed
+# weekly run opens an issue.
 name: Platform internals
 
 on:
-  pull_request:
   schedule:
     - cron: "0 0 * * 1"
   workflow_dispatch:
