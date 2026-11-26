@@ -23,6 +23,8 @@
 ## プレビュー
 
 - 比べるのは、ほかの設定を持たない1つの状態のプレビューだけです。ダークモード、文字倍率、画面サイズなどのプレビューの設定とSwiftUIのtraitsは反映しません。
+- Androidでは、`@Twinshot`を付けた関数の`@Preview`のうち、`widthDp`、`heightDp`、`uiMode`、`fontScale`、`locale`、`device`のないものを描画します。そうした`@Preview`がちょうど1つでなければエラーです。
+- iOSでは、画面名を付けたプレビューにtraitsがあるとエラーです。
 - Androidのフォントの置き換えは、Composeの`FontFamily.Resolver`をJVMのプロキシで実装しています。Kotlinからは継承できない（sealed）インターフェースのため、Composeの更新で動かなくなる可能性があります。
 
 ## 内部APIの検査
