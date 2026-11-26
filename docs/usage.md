@@ -134,20 +134,60 @@ AIエージェントには、人が指示したときに`approve`を実行させ
 
 ## 既存アプリへの導入
 
-すでに両OSにプレビューがあるアプリでは、`twinshot pair`で対応するプレビューの候補を探せます。
+すでにプレビューがあるアプリでは、両OSのプレビューの名前がそろっていません。導入するときに1回だけ、対応するプレビューを探して同じ名前を付けます。
 
-1. 両側のテストで、すべてのプレビューを描画します。Androidは`TwinshotPreviews.scan("com.example.app", all = true)`、iOSは`Twinshot.capturePreviews(size: ..., all: true)`です。`twinshot:`のないプレビューは、関数名（`CartKt.CartPreview[default]`）や、ファイルと行（`CartScreen.swift:165`）を名前にして書き出します。プレビューの設定やtraitsを持つプレビューは、ほかのプレビューの変種として除きます。
-2. `twinshot pair`で、片側にしかない画面どうしの組の候補を出します。表示している文字列と画像の近さで組を選び、両側に付ける名前を提案します。
+### 1. すべてのプレビューを描画する
 
-   ```
-   $ twinshot pair captures/android captures/ios
-   CartKt.CartPreview[default] <-> CartScreen.swift:165  (text 0.91, image 1.00)
-     name both previews "twinshot:cart"
-   no candidate in the target for ButtonKt.ButtonPreview[default]
-   ```
+`all`を指定すると、`twinshot:`のないプレビューも描画します。
 
-3. 候補を確かめ、正しい組の両側のプレビューに`twinshot:<画面>`を付けます。`pair`はファイルを書き換えません。
-4. `all`を外して描画し直し、`twinshot compare`で片側だけの画面（`screen is not in the target`、`screen is only in the target`）がないことを確かめます。
+```kotlin
+fun previews() = TwinshotPreviews.scan("com.example.app", all = true)
+```
+
+```swift
+try Twinshot.capturePreviews(size: CGSize(width: 402, height: 874), all: true) { ... }
+```
+
+名前のないプレビューは、Androidでは関数名、iOSではファイルと行を名前にして書き出します。ダークモードなどの設定やtraitsを持つプレビューは、ほかのプレビューの変種として除きます。
+
+![Jetsnackで描画した例。Androidは22件、iOSは2件のプレビューが書き出される](images/pair-captures.png)
+
+### 2. 組の候補を出す
+
+```
+$ twinshot pair captures/android captures/ios
+CartKt.CartPreview[default] <-> CartScreen.swift:165  (text 0.91, image 1.00)
+  name both previews "twinshot:cart"
+SnackDetailKt.SnackDetailPreview[default] <-> SnackDetailScreen.swift:268[default]  (text 0.63, image 1.00)
+  name both previews "twinshot:snack-detail"
+no candidate in the target for ButtonKt.ButtonPreview[default]
+...
+```
+
+片側にしかない画面どうしを、表示している文字列（`text`）と画像（`image`）の近さで組にし、付ける名前を提案します。どちらも1に近いほど似ています。相手が見つからない画面は`no candidate`と表示します。
+
+![提案された2つの組。左がカート画面、右が商品詳細画面で、それぞれAndroidとiOSのキャプチャが並ぶ](images/pair-suggestion.png)
+
+### 3. 名前を付ける
+
+組が正しいかをキャプチャで確かめ、両側のプレビューに同じ名前を付けます。名前は提案と違ってもかまいません。`pair`はファイルを書き換えません。
+
+```kotlin
+@Preview("default")
+@Preview(name = "twinshot:cart")
+@Composable
+private fun CartPreview() { ... }
+```
+
+```swift
+#Preview("twinshot:cart") {
+    CartScreen()
+}
+```
+
+### 4. 確かめる
+
+`all`を外して描画し直し、`twinshot compare`を実行します。片側だけの画面（`screen is not in the target`、`screen is only in the target`）がなければ完了です。
 
 導入した後に画面を足すときは、両OSのプレビューに同じ名前を付けます。片側にだけ名前を付けた画面は`compare`で報告されるので、そのときも`pair`で相手の候補を探せます。
 
