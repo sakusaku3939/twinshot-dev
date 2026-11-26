@@ -216,7 +216,18 @@ private fun CartPreview() { ... }
 
 ### 4. 対応漏れがないか確かめる
 
-`all`を外して描画し直し、`twinshot compare`を実行します。片側だけの画面（`screen is not in the target`、`screen is only in the target`）がなければ完了です。
+`all`を外して描画し直し、`twinshot compare`を実行します。
+
+```sh
+twinshot compare captures/android captures/ios
+```
+
+片側だけの画面がなければ完了です。片側にだけ画面名を付けた画面や、両側で画面名が食い違った画面は、次のように報告されます（`detail`と`snack-detail`が食い違った例）。
+
+```
+FAIL detail: screen is not in the target
+FAIL snack-detail: screen is only in the target
+```
 
 導入した後に画面を足すときは、両OSのプレビューに同じ画面名を付けます。片側にだけ画面名を付けた画面は`compare`で報告されるので、そのときも`pair`で相手の候補を探せます。
 
