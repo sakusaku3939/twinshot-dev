@@ -46,37 +46,50 @@ jobs:
     outputs:
       versions: ${{ steps.list.outputs.versions }}
     steps:
-      # Every Xcode on the runner image (betas included) that has an iPhone simulator.
+      # Every Xcode on the runner image (betas included) with a 3x iPhone
+      # simulator it can run: the newest iOS not newer than its SDK.
       - id: list
         run: |
           versions=$(for app in /Applications/Xcode_*.app; do
             real=$(realpath "$app")
-            if DEVELOPER_DIR="$real/Contents/Developer" xcrun simctl list devices available | grep -q 'iPhone.* Pro ('; then
-              echo "$real"
+            export DEVELOPER_DIR="$real/Contents/Developer"
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null) || continue
+            runtime=$(xcrun simctl list devices available -j | jq -r --arg sdk "$sdk" '
+              ($sdk | split(".") | map(tonumber) | .[0:2]) as $max
+              | [.devices | to_entries[]
+                 | select(.key | test("SimRuntime\\.iOS-[0-9]+-[0-9]+"))
+                 | select(.value | any(.name | test("^iPhone.* Pro$")))
+                 | {key, version: (.key | capture("iOS-(?<major>[0-9]+)-(?<minor>[0-9]+)") | [(.major | tonumber), (.minor | tonumber)])}
+                 | select(.version <= $max)]
+              | sort_by(.version) | last | .key // empty')
+            if [ -n "$runtime" ]; then
+              jq -cn --arg xcode "$real" --arg runtime "$runtime" '{xcode: $xcode, runtime: $runtime}'
             fi
-          done | sort -u | jq -R . | jq -cs .)
+          done | sort -u | jq -cs .)
           echo "$versions"
           test "$versions" != "[]"
           echo "versions=$versions" >> "$GITHUB_OUTPUT"
 
   ios:
     needs: xcode-versions
+    name: ios (${{ matrix.target.xcode }})
     runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
-        xcode: ${{ fromJSON(needs.xcode-versions.outputs.versions) }}
+        target: ${{ fromJSON(needs.xcode-versions.outputs.versions) }}
     env:
-      DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
+      DEVELOPER_DIR: ${{ matrix.target.xcode }}/Contents/Developer
       TEST_RUNNER_SWIFTUI_VIEW_DEBUG: "287"
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
-      # A 3x iPhone of the newest iOS this Xcode has.
-      - run: |
+      - env:
+          RUNTIME: ${{ matrix.target.runtime }}
+        run: |
           xcodebuild -version
-          udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key)[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone.* Pro$"))] | last | .udid')
-          test "$udid" != null
+          udid=$(xcrun simctl list devices available -j | jq -r --arg runtime "$RUNTIME" '[.devices[$runtime][] | select(.name | test("^iPhone.* Pro$"))] | last | .udid')
+          echo "$RUNTIME $udid"
           xcrun simctl bootstatus "$udid" -b
           echo "UDID=$udid" >> "$GITHUB_ENV"
       - run: xcodebuild test -quiet -scheme TwinshotCapture -destination "id=$UDID"
