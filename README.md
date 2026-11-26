@@ -72,8 +72,8 @@ JDK 17以上が必要です。詳しくは[利用ガイド](docs/usage.md)を参
 
 ### 🆕 新規アプリへの導入
 
-1. **[アプリ側の準備](docs/usage.md#1-アプリ側の準備)**：両OSのプレビューに同じ画面名の印（Android`@Twinshot("cart")`、iOS`.twinshot("cart")`）を付けます。
-2. **[描画](docs/usage.md#2-描画)**：印を付けたプレビューをテストで描画します。
+1. **[アプリ側の準備](docs/usage.md#1-アプリ側の準備)**：両OSのプレビューに同じ画面名（Android`@Twinshot("cart")`、iOS`.twinshot("cart")`）を付けます。
+2. **[描画](docs/usage.md#2-描画)**：画面名を付けたプレビューをテストで描画します。
 3. **[比べる](docs/usage.md#3-比べる)**：`twinshot compare`で比べます。
 4. **[承認](docs/usage.md#4-承認)**：意図した差分を`twinshot approve`で記録します。
 
@@ -81,7 +81,7 @@ JDK 17以上が必要です。詳しくは[利用ガイド](docs/usage.md)を参
 
 1. `all`を指定して、すべてのプレビューを描画します。
 2. [`twinshot pair`](docs/usage.md#既存アプリへの導入)で、対応するプレビューの候補を探します。
-3. 正しい組の両側に印を付けます。
+3. 正しい組の両側に同じ画面名を付けます。
 4. 以降は新規アプリと同じです。
 
 ## GitHub Actions連携

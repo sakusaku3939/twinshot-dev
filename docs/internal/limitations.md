@@ -18,7 +18,7 @@
 - OS標準のUIコンポーネントはUIKitのクラスで探しますが、この対応はAppleが保証していません。iOSの更新で変わると、[`NativeControlsTests`](../../ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift)が失敗します。
 - メニュー形式の選択（`.pickerStyle(.menu)`）とGaugeは見つけられず、画素で比べます。
 - UIKitが描くナビゲーションタイトルは文字として読み取れないので、画素で比べます。
-- `#Preview`の一覧と中身には公開APIがありません。Swiftのランタイムの型情報（`PreviewRegistry`への準拠の記録）と、`DeveloperToolsSupport.Preview`のリフレクションで読み取っています。確認したのはXcode 27.2です。読み取れないときは、プレビューを飛ばさずエラーにします。印（`.twinshot(_:)`）は公開APIのPreferenceKeyで、各プレビューを一度レイアウトして読みます。
+- `#Preview`の一覧と中身には公開APIがありません。Swiftのランタイムの型情報（`PreviewRegistry`への準拠の記録）と、`DeveloperToolsSupport.Preview`のリフレクションで読み取っています。確認したのはXcode 27.2です。読み取れないときは、プレビューを飛ばさずエラーにします。画面名（`.twinshot(_:)`）は公開APIのPreferenceKeyで、各プレビューを一度レイアウトして読みます。
 
 ## プレビュー
 
@@ -29,7 +29,7 @@
 
 上の2つは、[`platform-internals.yml`](../../.github/workflows/platform-internals.yml)で、毎週月曜と手動で検査します。週次の実行が失敗すると、Issueを作ります（同じIssueが開いていればコメントを足します）。
 
-- **iOS**：macOSランナーに入っている、iPhoneのシミュレータがあるすべてのXcode（ベータを含む）で、`PreviewReadingTests`（SwiftUIとUIKitのプレビューの区別、traitsの有無、印を読めるか）とキャプチャを実行します。
+- **iOS**：macOSランナーに入っている、iPhoneのシミュレータがあるすべてのXcode（ベータを含む）で、`PreviewReadingTests`（SwiftUIとUIKitのプレビューの区別、traitsの有無、画面名を読めるか）とキャプチャを実行します。
 - **Android**：`FontReplacementTest`（システム既定、組み込み、アプリ独自のフォントがテスト用フォントと同じに描かれるか）を、固定のComposeと、最新のCompose（実行時だけ差し替え）で実行します。
 
 ## 判定

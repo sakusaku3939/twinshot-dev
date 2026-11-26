@@ -37,7 +37,9 @@ jvm/gradlew -p jvm :twinshot-core:installDist
 
 ## 1. アプリ側の準備
 
-比べる画面のプレビューに、両OSで同じ画面名の印を付けます。twinshotはこの画面名で両OSのプレビューを対応付けます。プレビューの名前は変えません。
+比べる画面のプレビューに、両OSで同じ画面名を付けます。twinshotはこの画面名で両OSのプレビューを対応付けます。プレビューの名前は変えません。
+
+**Android**
 
 ```kotlin
 @Preview("default")
@@ -46,6 +48,8 @@ jvm/gradlew -p jvm :twinshot-core:installDist
 private fun ProfilePreview() { ... }
 ```
 
+**iOS**
+
 ```swift
 #Preview("Profile") {
     ProfileScreen()
@@ -53,12 +57,12 @@ private fun ProfilePreview() { ... }
 }
 ```
 
-印はアプリ本体のコードに書くので、印だけを入れた小さなライブラリをアプリに追加します。
+画面名はアプリ本体のコードに書くので、その定義だけを入れた小さなライブラリをアプリに追加します。
 
 - **Android**：`android/annotations`（`@Twinshot`の定義だけ）を`implementation`で追加します（[例](../examples/android/app/build.gradle.kts)）。
 - **iOS**：Swiftパッケージの`TwinshotMarker`（`.twinshot(_:)`だけ）をアプリのターゲットに追加します。描画の仕組み（`TwinshotCapture`）はテストのターゲットにだけ追加します（[例](../examples/ios/project.yml)）。
 
-プレビューはテストで決めた画面サイズで描画します。Composeの`widthDp`、`heightDp`、`uiMode`、`fontScale`、`locale`、`device`と、SwiftUIのtraitsは反映しません。Androidで`@Twinshot`を付けた関数に`@Preview`が複数あるときは、これらの設定のない1つ（ダークモードなどの変種でないもの）を描画します。iOSで印を付けたプレビューにtraitsがあるとエラーになります。
+プレビューはテストで決めた画面サイズで描画します。Composeの`widthDp`、`heightDp`、`uiMode`、`fontScale`、`locale`、`device`と、SwiftUIのtraitsは反映しません。Androidで`@Twinshot`を付けた関数に`@Preview`が複数あるときは、これらの設定のない1つ（ダークモードなどの変種でないもの）を描画します。iOSで画面名を付けたプレビューにtraitsがあるとエラーになります。
 
 文字はテスト用フォントで描きます。
 
@@ -69,7 +73,7 @@ private fun ProfilePreview() { ... }
 
 ## 2. 描画
 
-印を付けたプレビューを、テストで1つずつ描画します。テストは1回書けば済み、プレビューを足しても書き足す必要はありません。
+画面名を付けたプレビューを、テストで1つずつ描画します。テストは1回書けば済み、プレビューを足しても書き足す必要はありません。
 
 ### Android
 
@@ -98,7 +102,7 @@ class PreviewCaptureTest(private val preview: TwinshotPreview) {
 
 ### iOS
 
-アプリをホストにした単体テストで、`TwinshotCapture` Swiftパッケージを使います。テスト用フォントを登録してから、プレビューを描画します。印を読むため、印のないプレビューも一度だけレイアウトします。
+アプリをホストにした単体テストで、`TwinshotCapture` Swiftパッケージを使います。テスト用フォントを登録してから、プレビューを描画します。画面名を読むため、画面名のないプレビューも一度だけレイアウトします。
 
 ```swift
 func testPreviews() throws {
@@ -150,25 +154,29 @@ AIエージェントには、人が指示したときに`approve`を実行させ
 
 ## 既存アプリへの導入
 
-すでにプレビューがあるアプリでは、導入するときに1回だけ、両OSで対応するプレビューを探して印を付けます。
+すでにプレビューがあるアプリでは、導入するときに1回だけ、両OSで対応するプレビューを探して画面名を付けます。
 
-### 1. すべてのプレビューを描画する
+### 1. 全プレビューを書き出す
 
-`all`を指定すると、印のないプレビューも描画します。
+`all`を指定すると、画面名のないプレビューも描画します。
+
+**Android**
 
 ```kotlin
 fun previews() = TwinshotPreviews.scan("com.example.app", all = true)
 ```
 
+**iOS**
+
 ```swift
 try Twinshot.capturePreviews(size: CGSize(width: 402, height: 874), all: true) { ... }
 ```
 
-印のないプレビューは、Androidでは関数名、iOSではファイルと行を画面名にして書き出します。ダークモードなどの設定やtraitsを持つプレビューは、ほかのプレビューの変種として除きます。
+画面名のないプレビューは、Androidでは関数名、iOSではファイルと行を画面名にして書き出します。ダークモードなどの設定やtraitsを持つプレビューは、ほかのプレビューの変種として除きます。
 
 ![Jetsnackで描画した例。Androidは22件、iOSは2件のプレビューが書き出される](images/pair-captures.png)
 
-### 2. 組の候補を出す
+### 2. `twinshot pair`で対応する組を探す
 
 ```
 $ twinshot pair captures/android captures/ios
@@ -180,13 +188,15 @@ no candidate in the target for ButtonKt.ButtonPreview[default]
 ...
 ```
 
-片側にしかない画面どうしを、表示している文字列（`text`）と画像（`image`）の近さで組にし、印に使う画面名を提案します。どちらも1に近いほど似ています。相手が見つからない画面は`no candidate`と表示します。
+片側にしかない画面どうしを、表示している文字列（`text`）と画像（`image`）の近さで組にし、付ける画面名を提案します。どちらも1に近いほど似ています。相手が見つからない画面は`no candidate`と表示します。
 
 ![提案された2つの組。左がカート画面、右が商品詳細画面で、それぞれAndroidとiOSのキャプチャが並ぶ](images/pair-suggestion.png)
 
-### 3. 印を付ける
+### 3. 両側に同じ画面名を付ける
 
-組が正しいかをキャプチャで確かめ、両側のプレビューに同じ画面名の印を付けます。画面名は提案と違ってもかまいません。`pair`はファイルを書き換えません。
+組が正しいかをキャプチャで確かめ、両側のプレビューに同じ画面名を付けます。画面名は提案と違ってもかまいません。`pair`はファイルを書き換えません。
+
+**Android**
 
 ```kotlin
 @Preview("default")
@@ -195,6 +205,8 @@ no candidate in the target for ButtonKt.ButtonPreview[default]
 private fun CartPreview() { ... }
 ```
 
+**iOS**
+
 ```swift
 #Preview {
     CartScreen()
@@ -202,11 +214,11 @@ private fun CartPreview() { ... }
 }
 ```
 
-### 4. 確かめる
+### 4. 対応漏れがないか確かめる
 
 `all`を外して描画し直し、`twinshot compare`を実行します。片側だけの画面（`screen is not in the target`、`screen is only in the target`）がなければ完了です。
 
-導入した後に画面を足すときは、両OSのプレビューに同じ画面名の印を付けます。片側にだけ印を付けた画面は`compare`で報告されるので、そのときも`pair`で相手の候補を探せます。
+導入した後に画面を足すときは、両OSのプレビューに同じ画面名を付けます。片側にだけ画面名を付けた画面は`compare`で報告されるので、そのときも`pair`で相手の候補を探せます。
 
 ## 設定
 
