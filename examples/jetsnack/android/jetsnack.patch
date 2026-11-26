@@ -1,8 +1,8 @@
 diff --git a/Jetsnack/app/build.gradle.kts b/Jetsnack/app/build.gradle.kts
-index 0fca2103..7ae78f65 100644
+index 0fca2103..b01a1472 100644
 --- a/Jetsnack/app/build.gradle.kts
 +++ b/Jetsnack/app/build.gradle.kts
-@@ -96,6 +96,11 @@ android {
+@@ -96,6 +96,12 @@ android {
      buildFeatures {
          compose = true
      }
@@ -11,10 +11,11 @@ index 0fca2103..7ae78f65 100644
 +        unitTests.isIncludeAndroidResources = true
 +    }
 +    sourceSets["test"].kotlin.srcDir(rootDir.resolve("../../../../android/capture/src/main/kotlin"))
++    sourceSets["main"].kotlin.srcDir(rootDir.resolve("../../../../android/annotations/src/main/kotlin"))
  
      packaging.resources {
          // Multiple dependency bring these files in. Exclude them to enable
-@@ -132,6 +137,16 @@ dependencies {
+@@ -132,6 +138,17 @@ dependencies {
  
      implementation(libs.coil.kt.compose)
  
@@ -26,12 +27,13 @@ index 0fca2103..7ae78f65 100644
 +    testImplementation(libs.androidx.compose.ui.test.junit4)
 +    testImplementation("androidx.compose.ui:ui-tooling-data")
 +    testImplementation("io.github.sergio-sastre.ComposablePreviewScanner:android:0.10.0")
++    testImplementation("io.github.classgraph:classgraph:4.8.184")
 +    debugImplementation(libs.androidx.compose.ui.test.manifest)
 +
      androidTestImplementation(libs.junit)
      androidTestImplementation(libs.androidx.test.core)
      androidTestImplementation(libs.androidx.test.runner)
-@@ -145,3 +160,10 @@ dependencies {
+@@ -145,3 +162,10 @@ dependencies {
      implementation(libs.androidx.glance.appwidget)
      implementation(libs.androidx.glance.preview)
  }
@@ -43,28 +45,44 @@ index 0fca2103..7ae78f65 100644
 +    systemProperty("twinshot.sources", file("src/main/java").absolutePath)
 +}
 diff --git a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/home/cart/Cart.kt b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/home/cart/Cart.kt
-index 62685461..a908d39a 100644
+index 62685461..89409e9e 100644
 --- a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/home/cart/Cart.kt
 +++ b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/home/cart/Cart.kt
-@@ -468,6 +468,8 @@ private fun CheckoutBar(modifier: Modifier = Modifier) {
+@@ -84,6 +84,7 @@ import com.example.jetsnack.ui.theme.AlphaNearOpaque
+ import com.example.jetsnack.ui.theme.JetsnackTheme
+ import com.example.jetsnack.ui.utils.formatPrice
+ import kotlin.math.roundToInt
++import dev.twinshot.annotations.Twinshot // Changed for twinshot
+ 
+ @Composable
+ fun Cart(
+@@ -468,6 +469,8 @@ private fun CheckoutBar(modifier: Modifier = Modifier) {
  @Preview("default")
  @Preview("dark theme", uiMode = UI_MODE_NIGHT_YES)
  @Preview("large font", fontScale = 2f)
-+// Changed for twinshot: the preview twinshot captures and compares.
-+@Preview(name = "twinshot:cart")
++// Changed for twinshot: the screen twinshot captures this preview as.
++@Twinshot("cart")
  @Composable
  private fun CartPreview() {
      JetsnackTheme {
 diff --git a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/snackdetail/SnackDetail.kt b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/snackdetail/SnackDetail.kt
-index 32cf6dd0..77fb9c94 100644
+index 32cf6dd0..6c95e8b0 100644
 --- a/Jetsnack/app/src/main/java/com/example/jetsnack/ui/snackdetail/SnackDetail.kt
 +++ b/Jetsnack/app/src/main/java/com/example/jetsnack/ui/snackdetail/SnackDetail.kt
-@@ -603,6 +603,8 @@ private fun CartBottomBar(modifier: Modifier = Modifier) {
+@@ -115,6 +115,7 @@ import com.example.jetsnack.ui.theme.Neutral8
+ import com.example.jetsnack.ui.utils.formatPrice
+ import kotlin.math.max
+ import kotlin.math.min
++import dev.twinshot.annotations.Twinshot // Changed for twinshot
+ 
+ private val BottomBarHeight = 56.dp
+ private val TitleHeight = 128.dp
+@@ -603,6 +604,8 @@ private fun CartBottomBar(modifier: Modifier = Modifier) {
  @Preview("default")
  @Preview("dark theme", uiMode = Configuration.UI_MODE_NIGHT_YES)
  @Preview("large font", fontScale = 2f)
-+// Changed for twinshot: the preview twinshot captures and compares.
-+@Preview(name = "twinshot:detail")
++// Changed for twinshot: the screen twinshot captures this preview as.
++@Twinshot("detail")
  @Composable
  private fun SnackDetailPreview() {
      JetsnackPreviewWrapper {

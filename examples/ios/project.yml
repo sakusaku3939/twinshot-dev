@@ -11,6 +11,9 @@ targets:
     type: application
     platform: iOS
     sources: [ProfileApp]
+    dependencies:
+      - package: TwinshotCapture
+        product: TwinshotMarker
     info:
       path: ProfileApp/Info.plist
       properties:
@@ -26,6 +29,7 @@ targets:
     dependencies:
       - target: ProfileApp
       - package: TwinshotCapture
+        product: TwinshotCapture
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

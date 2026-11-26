@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.twinshot.annotations.Twinshot
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -175,10 +176,12 @@ private fun NotificationsRow() {
     }
 }
 
-@Preview(name = "twinshot:profile")
+@Preview(name = "Profile")
+@Twinshot("profile")
 @Composable
 private fun ProfilePreview() = ProfileScreen(mutated = false)
 
-@Preview(name = "twinshot:profile-mutated")
+@Preview(name = "Profile with differences")
+@Twinshot("profile-mutated")
 @Composable
 private fun ProfileMutatedPreview() = ProfileScreen(mutated = true)

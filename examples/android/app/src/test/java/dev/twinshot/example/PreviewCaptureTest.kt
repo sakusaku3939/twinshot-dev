@@ -12,7 +12,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Renders each `twinshot:` preview on the JVM at the iPhone's logical size
+ * Renders each @Twinshot preview on the JVM at the iPhone's logical size
  * (402x874 at 3x) with the shared test font, for comparison with the iOS
  * rendering.
  */

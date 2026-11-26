@@ -23,7 +23,7 @@ commands:
   approve BASE TARGET --approvals DIR --reason TEXT [--screen NAME]... [--check CHECK]... [--finding ID]... [--config TOML]
       record the current open findings (or only those of the given checks or ids) as approved differences
   pair BASE TARGET
-      suggest which screens that are only on one side to pair, and the twinshot: name to give both previews
+      suggest which screens that are only on one side to pair, and the screen name to mark both previews with
 
 BASE is the reference capture directory, or a directory of them (one per
 screen); TARGET is the capture directory to check, laid out like BASE.
@@ -146,14 +146,12 @@ private fun pairCommand(args: Args): Int {
     for (c in suggestions.pairs) {
         val text = c.text?.let { "%.2f".format(it) } ?: "-"
         println("${c.base} <-> ${c.target}  (text $text, image ${"%.2f".format(c.image)})")
-        println("  name both previews \"${PREVIEW_PREFIX}${Pairing.suggestName(c.base)}\"")
+        println("  mark both previews as \"${Pairing.suggestName(c.base)}\"")
     }
     suggestions.base.forEach { println("no candidate in the target for $it") }
     suggestions.target.forEach { println("no candidate in the base for $it") }
     return 0
 }
-
-private const val PREVIEW_PREFIX = "twinshot:"
 
 /** Runs the command line and returns its exit code. */
 fun runCli(argv: List<String>): Int {

@@ -91,7 +91,7 @@ jobs:
           echo "$RUNTIME $udid"
           xcrun simctl bootstatus "$udid" -b
           echo "UDID=$udid" >> "$GITHUB_ENV"
-      - run: xcodebuild test -quiet -scheme TwinshotCapture -destination "id=$UDID"
+      - run: xcodebuild test -quiet -scheme TwinshotCapture-Package -destination "id=$UDID"
       # Lists and reads the example app's previews (PreviewReadingTests) and captures them.
       - working-directory: examples/ios
         run: |

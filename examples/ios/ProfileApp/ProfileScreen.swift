@@ -1,4 +1,5 @@
 import SwiftUI
+import TwinshotMarker
 
 /// The same screen as examples/android.
 /// `mutated` introduces three deliberate differences for the demo.
@@ -124,10 +125,12 @@ extension Color {
     }
 }
 
-#Preview("twinshot:profile") {
+#Preview("Profile") {
     ProfileScreen(mutated: false)
+        .twinshot("profile")
 }
 
-#Preview("twinshot:profile-mutated") {
+#Preview("Profile with differences") {
     ProfileScreen(mutated: true)
+        .twinshot("profile-mutated")
 }

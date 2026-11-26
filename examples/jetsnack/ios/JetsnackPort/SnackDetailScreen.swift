@@ -4,6 +4,7 @@
 
 import CoreText
 import SwiftUI
+import TwinshotMarker
 import UIKit
 
 /// ui/snackdetail/SnackDetail.kt — SnackDetailPreview (snackId = 1, scroll 0, "see more" collapsed).
@@ -265,6 +266,7 @@ private struct RoundJetsnackButton: View {
     }
 }
 
-#Preview("twinshot:detail") {
+#Preview("Snack detail") {
     SnackDetailScreen()
+        .twinshot("detail")
 }

@@ -37,12 +37,28 @@ jvm/gradlew -p jvm :twinshot-core:installDist
 
 ## 1. アプリ側の準備
 
-比べる画面ごとに、両OSで同じ名前`twinshot:<画面>`を付けたプレビューを用意します。twinshotはこの名前で画面を対応付けます。
+比べる画面のプレビューに、両OSで同じ画面名の印を付けます。twinshotはこの画面名で両OSのプレビューを対応付けます。プレビューの名前は変えません。
 
-- **Compose**：`@Preview(name = "twinshot:profile")`
-- **SwiftUI**：`#Preview("twinshot:profile")`
+```kotlin
+@Preview("default")
+@Twinshot("profile")
+@Composable
+private fun ProfilePreview() { ... }
+```
 
-プレビューはテストで決めた画面サイズで描画します。Composeの`widthDp`、`heightDp`、`uiMode`、`fontScale`、`locale`、`device`と、SwiftUIのtraitsは反映しないので、`twinshot:`のプレビューに付けるとエラーになります。
+```swift
+#Preview("Profile") {
+    ProfileScreen()
+        .twinshot("profile")
+}
+```
+
+印はアプリ本体のコードに書くので、印だけを入れた小さなライブラリをアプリに追加します。
+
+- **Android**：`android/annotations`（`@Twinshot`の定義だけ）を`implementation`で追加します（[例](../examples/android/app/build.gradle.kts)）。
+- **iOS**：Swiftパッケージの`TwinshotMarker`（`.twinshot(_:)`だけ）をアプリのターゲットに追加します。描画の仕組み（`TwinshotCapture`）はテストのターゲットにだけ追加します（[例](../examples/ios/project.yml)）。
+
+プレビューはテストで決めた画面サイズで描画します。Composeの`widthDp`、`heightDp`、`uiMode`、`fontScale`、`locale`、`device`と、SwiftUIのtraitsは反映しません。Androidで`@Twinshot`を付けた関数に`@Preview`が複数あるときは、これらの設定のない1つ（ダークモードなどの変種でないもの）を描画します。iOSで印を付けたプレビューにtraitsがあるとエラーになります。
 
 文字はテスト用フォントで描きます。
 
@@ -53,7 +69,7 @@ jvm/gradlew -p jvm :twinshot-core:installDist
 
 ## 2. 描画
 
-`twinshot:`の付いたプレビューを、テストで1つずつ描画します。テストは1回書けば済み、プレビューを足しても書き足す必要はありません。
+印を付けたプレビューを、テストで1つずつ描画します。テストは1回書けば済み、プレビューを足しても書き足す必要はありません。
 
 ### Android
 
@@ -82,7 +98,7 @@ class PreviewCaptureTest(private val preview: TwinshotPreview) {
 
 ### iOS
 
-アプリをホストにした単体テストで、`TwinshotCapture` Swiftパッケージを使います。テスト用フォントを登録してから、プレビューを描画します。
+アプリをホストにした単体テストで、`TwinshotCapture` Swiftパッケージを使います。テスト用フォントを登録してから、プレビューを描画します。印を読むため、印のないプレビューも一度だけレイアウトします。
 
 ```swift
 func testPreviews() throws {
@@ -134,11 +150,11 @@ AIエージェントには、人が指示したときに`approve`を実行させ
 
 ## 既存アプリへの導入
 
-すでにプレビューがあるアプリでは、両OSのプレビューの名前がそろっていません。導入するときに1回だけ、対応するプレビューを探して同じ名前を付けます。
+すでにプレビューがあるアプリでは、導入するときに1回だけ、両OSで対応するプレビューを探して印を付けます。
 
 ### 1. すべてのプレビューを描画する
 
-`all`を指定すると、`twinshot:`のないプレビューも描画します。
+`all`を指定すると、印のないプレビューも描画します。
 
 ```kotlin
 fun previews() = TwinshotPreviews.scan("com.example.app", all = true)
@@ -148,7 +164,7 @@ fun previews() = TwinshotPreviews.scan("com.example.app", all = true)
 try Twinshot.capturePreviews(size: CGSize(width: 402, height: 874), all: true) { ... }
 ```
 
-名前のないプレビューは、Androidでは関数名、iOSではファイルと行を名前にして書き出します。ダークモードなどの設定やtraitsを持つプレビューは、ほかのプレビューの変種として除きます。
+印のないプレビューは、Androidでは関数名、iOSではファイルと行を画面名にして書き出します。ダークモードなどの設定やtraitsを持つプレビューは、ほかのプレビューの変種として除きます。
 
 ![Jetsnackで描画した例。Androidは22件、iOSは2件のプレビューが書き出される](images/pair-captures.png)
 
@@ -157,31 +173,32 @@ try Twinshot.capturePreviews(size: CGSize(width: 402, height: 874), all: true) {
 ```
 $ twinshot pair captures/android captures/ios
 CartKt.CartPreview[default] <-> CartScreen.swift:165  (text 0.91, image 1.00)
-  name both previews "twinshot:cart"
-SnackDetailKt.SnackDetailPreview[default] <-> SnackDetailScreen.swift:268[default]  (text 0.63, image 1.00)
-  name both previews "twinshot:snack-detail"
+  mark both previews as "cart"
+SnackDetailKt.SnackDetailPreview[default] <-> SnackDetailScreen.swift:268  (text 0.63, image 1.00)
+  mark both previews as "snack-detail"
 no candidate in the target for ButtonKt.ButtonPreview[default]
 ...
 ```
 
-片側にしかない画面どうしを、表示している文字列（`text`）と画像（`image`）の近さで組にし、付ける名前を提案します。どちらも1に近いほど似ています。相手が見つからない画面は`no candidate`と表示します。
+片側にしかない画面どうしを、表示している文字列（`text`）と画像（`image`）の近さで組にし、印に使う画面名を提案します。どちらも1に近いほど似ています。相手が見つからない画面は`no candidate`と表示します。
 
 ![提案された2つの組。左がカート画面、右が商品詳細画面で、それぞれAndroidとiOSのキャプチャが並ぶ](images/pair-suggestion.png)
 
-### 3. 名前を付ける
+### 3. 印を付ける
 
-組が正しいかをキャプチャで確かめ、両側のプレビューに同じ名前を付けます。名前は提案と違ってもかまいません。`pair`はファイルを書き換えません。
+組が正しいかをキャプチャで確かめ、両側のプレビューに同じ画面名の印を付けます。画面名は提案と違ってもかまいません。`pair`はファイルを書き換えません。
 
 ```kotlin
 @Preview("default")
-@Preview(name = "twinshot:cart")
+@Twinshot("cart")
 @Composable
 private fun CartPreview() { ... }
 ```
 
 ```swift
-#Preview("twinshot:cart") {
+#Preview {
     CartScreen()
+        .twinshot("cart")
 }
 ```
 
@@ -189,7 +206,7 @@ private fun CartPreview() { ... }
 
 `all`を外して描画し直し、`twinshot compare`を実行します。片側だけの画面（`screen is not in the target`、`screen is only in the target`）がなければ完了です。
 
-導入した後に画面を足すときは、両OSのプレビューに同じ名前を付けます。片側にだけ名前を付けた画面は`compare`で報告されるので、そのときも`pair`で相手の候補を探せます。
+導入した後に画面を足すときは、両OSのプレビューに同じ画面名の印を付けます。片側にだけ印を付けた画面は`compare`で報告されるので、そのときも`pair`で相手の候補を探せます。
 
 ## 設定
 

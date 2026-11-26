@@ -1,6 +1,6 @@
 # サンプルアプリ
 
-`android/`（Jetpack Compose）と`ios/`（SwiftUI）は、同じプロフィール画面を実装したものです。比べる画面は、両方のプレビュー（`twinshot:profile`）です。iOSは共通のテスト用フォントに切り替えるため、文字スタイルの設定を`appFont`にまとめています。3か所に意図的な差を入れたプレビュー（`twinshot:profile-mutated`）もあります。
+`android/`（Jetpack Compose）と`ios/`（SwiftUI）は、同じプロフィール画面を実装したものです。比べる画面は、両方の`profile`の印を付けたプレビューです。iOSは共通のテスト用フォントに切り替えるため、文字スタイルの設定を`appFont`にまとめています。3か所に意図的な差を入れたプレビュー（`profile-mutated`）もあります。
 
 ![サンプルアプリ。左がAndroid、右がiOS](images/sample-app.png)
 

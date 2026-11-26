@@ -8,9 +8,9 @@
 
 `run.sh`は、[android/compose-samples](https://github.com/android/compose-samples)を固定のコミットで`compose-samples/`へcloneし、変更を当ててから両方の画面を描画して比べます。商品詳細画面では戻るボタンの大きさなどが差分として検出され、カート画面は差分0件になります。
 
-- **`android/jetsnack.patch`**：Jetsnackへの変更。比べるプレビューの名前（`twinshot:cart`、`twinshot:detail`）、Robolectricで描画する設定
+- **`android/jetsnack.patch`**：Jetsnackへの変更。比べるプレビューの印（`@Twinshot("cart")`、`@Twinshot("detail")`）、Robolectricで描画する設定
 - **`android/PreviewCaptureTest.kt`**：Androidのキャプチャテスト
-- **`ios/`**：SwiftUIの移植版（同じ名前のプレビュー付き）とキャプチャテスト
+- **`ios/`**：SwiftUIの移植版（同じ印を付けたプレビュー付き）とキャプチャテスト
 
 ## ライセンス
 

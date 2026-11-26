@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import sergio.sastre.composable.preview.scanner.android.AndroidComposablePreviewScanner
 import sergio.sastre.composable.preview.scanner.android.AndroidPreviewInfo
 import sergio.sastre.composable.preview.scanner.core.preview.ComposablePreview
+import dev.twinshot.annotations.Twinshot as TwinshotMark
 import java.io.File
 import java.lang.reflect.Proxy
 
@@ -23,8 +24,8 @@ class TwinshotPreview(val screen: String, internal val preview: ComposablePrevie
 /**
  * Captures the app's @Preview composables.
  *
- * A preview named `twinshot:<screen>` is captured as `<screen>`, the same
- * name as the iOS `#Preview("twinshot:<screen>")` it is compared with.
+ * A preview function marked `@Twinshot("<screen>")` is captured as
+ * `<screen>`, and compared with the iOS preview marked `.twinshot("<screen>")`.
  *
  * Paths come from system properties set on the test task: `twinshot.out`
  * (where captures are written), `twinshot.fonts` (the test font directory)
@@ -32,36 +33,38 @@ class TwinshotPreview(val screen: String, internal val preview: ComposablePrevie
  * findings after composables).
  */
 object TwinshotPreviews {
-    const val PREFIX = "twinshot:"
-
     /**
-     * The previews under [packages] named `twinshot:<screen>`.
+     * The previews under [packages] marked with @Twinshot. Of a marked
+     * function's @Preview annotations, the one without settings is captured
+     * (the others are its dark, large font, ... variants).
      *
-     * With [all], every preview is returned instead, named after its function
-     * (`CartKt.CartPreview[default]`), for `twinshot pair` to suggest which
-     * previews to name. Previews with settings twinshot does not apply are
-     * left out then, as they are variants of another preview.
+     * With [all], every preview without settings is returned, unmarked ones
+     * named after their function (`CartKt.CartPreview[default]`), for
+     * `twinshot pair` to suggest which previews to mark.
      */
     fun scan(vararg packages: String, all: Boolean = false): List<TwinshotPreview> {
-        val previews = AndroidComposablePreviewScanner().scanPackageTrees(*packages).includePrivatePreviews().getPreviews()
-        val selected = previews.mapNotNull { preview ->
-            val name = preview.previewInfo.name
-            val unsupported = unsupportedSettings(preview.previewInfo)
-            when {
-                name.startsWith(PREFIX) -> {
-                    val screen = name.removePrefix(PREFIX)
-                    require(screen.isNotEmpty() && '/' !in screen) { "${identity(preview)}: invalid twinshot screen name" }
-                    require(unsupported.isEmpty()) { "${identity(preview)}: twinshot does not apply ${unsupported.joinToString()}; remove them from this preview" }
-                    TwinshotPreview(screen, preview)
-                }
-                all && unsupported.isEmpty() -> TwinshotPreview(identity(preview), preview)
-                else -> null
+        val previews = AndroidComposablePreviewScanner().scanPackageTrees(*packages).includePrivatePreviews()
+            .includeAnnotationInfoForAllOf(TwinshotMark::class.java).getPreviews()
+        val selected = mutableListOf<TwinshotPreview>()
+        for ((screen, group) in previews.groupBy(::markedScreen)) {
+            val plain = group.filter { unsupportedSettings(it.previewInfo).isEmpty() }
+            if (screen == null) {
+                if (all) plain.mapTo(selected) { TwinshotPreview(identity(it), it) }
+                continue
             }
+            val functions = group.map { "${it.declaringClass.substringAfterLast('.')}.${it.methodName}" }.distinct()
+            require(functions.size == 1) { "@Twinshot(\"$screen\") marks more than one function: ${functions.joinToString()}" }
+            require(screen.isNotEmpty() && '/' !in screen) { "${functions.single()}: invalid twinshot screen name" }
+            require(plain.size == 1) {
+                "${functions.single()}: @Twinshot needs exactly one @Preview without ${SETTINGS.joinToString()}; found ${plain.size}"
+            }
+            selected.add(TwinshotPreview(screen, plain.single()))
         }
-        val duplicates = selected.groupBy { it.screen }.filterValues { it.size > 1 }.keys
-        require(duplicates.isEmpty()) { "more than one preview is named ${duplicates.joinToString { PREFIX + it }}" }
         return selected
     }
+
+    private fun markedScreen(preview: ComposablePreview<AndroidPreviewInfo>): String? =
+        preview.otherAnnotationsInfo?.get(TwinshotMark::class.java.name)?.parameterValues?.getValue("screen") as String?
 
     /**
      * Renders [preview] with every font replaced by the test font and writes
@@ -94,6 +97,8 @@ object TwinshotPreviews {
         val index = preview.previewIndex?.let { "#$it" }.orEmpty()
         return "${preview.declaringClass.substringAfterLast('.')}.${preview.methodName}" + (if (name.isEmpty()) "" else "[$name]") + index
     }
+
+    private val SETTINGS = listOf("widthDp", "heightDp", "locale", "fontScale", "uiMode", "device")
 
     /** Preview settings that would change the rendering; captures use the test's configuration instead. */
     private fun unsupportedSettings(info: AndroidPreviewInfo): List<String> = listOfNotNull(

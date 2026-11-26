@@ -4,12 +4,13 @@ import kotlin.math.abs
 
 /*
  * Suggestions for which screens to pair, for adopting twinshot in an app
- * whose previews are not named `twinshot:<screen>` yet.
+ * whose previews are not marked yet (`@Twinshot("<screen>")` on Android,
+ * `.twinshot("<screen>")` on iOS).
  *
  * Only screens that are on one side are considered. Each pair of them is
  * scored by the strings they show and by how alike their screenshots look;
  * the best scoring pairs are suggested one to one. Nothing is recorded: the
- * pairing is made by naming both previews.
+ * pairing is made by marking both previews.
  */
 object Pairing {
     /** A suggested pair; [text] is null when neither screen shows text. */
@@ -39,7 +40,7 @@ object Pairing {
         return Suggestions(pairs, bases.keys.filter { it !in usedBase }, targets.keys.filter { it !in usedTarget })
     }
 
-    /** The screen name to give both previews, from the base side's preview function or file. */
+    /** The screen name to mark both previews with, from the base side's preview function or file. */
     fun suggestName(screen: String): String {
         val location = screen.substringBefore('[')
         val core = when {

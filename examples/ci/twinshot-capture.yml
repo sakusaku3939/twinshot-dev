@@ -17,7 +17,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      # Adjust: the module and the test class that captures the twinshot: previews.
+      # Adjust: the module and the test class that captures the marked previews.
       - env:
           FONTS: ${{ steps.files.outputs.fonts }}
         run: >

@@ -3,6 +3,7 @@
 // Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
 
 import SwiftUI
+import TwinshotMarker
 
 struct Snack: Identifiable {
     let id: Int
@@ -162,6 +163,7 @@ struct CheckoutBar: View {
     }
 }
 
-#Preview("twinshot:cart") {
+#Preview("Cart") {
     CartScreen()
+        .twinshot("cart")
 }

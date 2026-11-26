@@ -6,9 +6,12 @@ let package = Package(
     platforms: [.iOS(.v17)],
     products: [
         .library(name: "TwinshotCapture", targets: ["TwinshotCapture"]),
+        // Only the .twinshot(_:) modifier, for the app's own code.
+        .library(name: "TwinshotMarker", targets: ["TwinshotMarker"]),
     ],
     targets: [
-        .target(name: "TwinshotCapture", path: "ios/Sources/TwinshotCapture"),
+        .target(name: "TwinshotMarker", path: "ios/Sources/TwinshotMarker"),
+        .target(name: "TwinshotCapture", dependencies: ["TwinshotMarker"], path: "ios/Sources/TwinshotCapture"),
         .testTarget(name: "TwinshotCaptureTests", dependencies: ["TwinshotCapture"], path: "ios/Tests/TwinshotCaptureTests"),
     ]
 )

@@ -13,7 +13,7 @@ jvm/gradlew -p jvm test
 iOSのキャプチャ部分を変えたら、シミュレータでテストを通してください。
 
 ```sh
-TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 xcodebuild test -scheme TwinshotCapture -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 xcodebuild test -scheme TwinshotCapture-Package -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
 Androidのキャプチャ部分を変えたら、`examples/android/gradlew -p examples/android :twinshot-capture:testDebugUnitTest :app:testDebugUnitTest`を通してください。

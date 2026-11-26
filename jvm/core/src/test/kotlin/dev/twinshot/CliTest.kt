@@ -216,9 +216,9 @@ class CliTest {
         val (code, out) = output { runCli(listOf("pair", a.path, b.path)) }
         assertEquals(0, code)
         assertTrue("CartKt.CartPreview[default] <-> CartScreen.swift:12[default]  (text 1.00" in out, out)
-        assertTrue("name both previews \"twinshot:cart\"" in out, out)
+        assertTrue("mark both previews as \"cart\"" in out, out)
         assertTrue("ProfileKt.ProfilePreview <-> ProfileScreen.swift:40  (text 1.00" in out, out)
-        assertTrue("name both previews \"twinshot:profile\"" in out, out)
+        assertTrue("mark both previews as \"profile\"" in out, out)
         assertFalse("shared" in out, out)
     }
 

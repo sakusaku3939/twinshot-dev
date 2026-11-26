@@ -3,20 +3,20 @@ import DeveloperToolsSupport
 import Foundation
 import MachO
 import SwiftUI
+import TwinshotMarker
 
 /// Captures the app's `#Preview`s.
 ///
-/// A preview named `twinshot:<screen>` is captured as `<screen>`, the same
-/// name as the Android `@Preview(name = "twinshot:<screen>")` it is compared
-/// with.
+/// A preview whose view is marked `.twinshot("<screen>")` (TwinshotMarker)
+/// is captured as `<screen>`, and compared with the Android preview marked
+/// `@Twinshot("<screen>")`. The mark is read through a public preference key,
+/// by laying each preview out once.
 ///
 /// Previews have no public API to list or render them. They are found from
 /// the Swift runtime's protocol conformance records (`PreviewRegistry`, which
 /// the `#Preview` macro conforms to), and their views are read out of
 /// `DeveloperToolsSupport.Preview` by reflection.
 extension Twinshot {
-    public static let prefix = "twinshot:"
-
     /// The test font faces, by weight, registered by ``capturePreviews(size:scale:all:wrap:)``.
     public static let testFaces: [Font.Weight: String] = [
         .regular: "NotoSansTwinshot-Regular",
@@ -45,15 +45,15 @@ extension Twinshot {
         }
     }
 
-    /// Renders every preview named `twinshot:<screen>` into
+    /// Renders every preview marked `.twinshot("<screen>")` into
     /// `$TWINSHOT_OUT/<screen>`, after registering the test font from
     /// `$TWINSHOT_FONTS`. `wrap` puts each preview inside what the app needs
     /// around it, such as switching the app's fonts to ``testFaces``.
     ///
-    /// With `all`, every preview is captured instead, named after its source
-    /// location (`CartScreen.swift:12[default]`), for `twinshot pair` to
-    /// suggest which previews to name. Previews with traits are left out then,
-    /// as twinshot does not apply them.
+    /// With `all`, unmarked previews are captured too, named after their
+    /// source location (`CartScreen.swift:12`), for `twinshot pair` to suggest
+    /// which previews to mark. Previews with traits are left out then, as
+    /// twinshot does not apply them.
     public static func capturePreviews<Wrapped: View>(
         size: CGSize,
         scale: CGFloat = 3,
@@ -71,23 +71,23 @@ extension Twinshot {
 
         var screens: [String: String] = [:]
         var errors: [String] = []
-        for entry in try previewEntries() {
+        for entry in try previewEntries() where entry.isView {
             do {
+                let view = try previewView(entry.preview)
                 let screen: String
-                if let name = entry.name, name.hasPrefix(prefix) {
-                    screen = String(name.dropFirst(prefix.count))
+                if let marked = markedScreen(view, size: size) {
+                    screen = marked
                     guard !screen.isEmpty, !screen.contains("/") else { throw PreviewError.invalidPreview("invalid twinshot screen name") }
                     guard !entry.hasTraits else { throw PreviewError.invalidPreview("twinshot does not apply preview traits; remove them from this preview") }
                 } else if all, !entry.hasTraits {
-                    screen = entry.location + (entry.name.map { "[\($0)]" } ?? "")
+                    screen = entry.location
                 } else {
                     continue
                 }
                 if let other = screens[screen] {
-                    throw PreviewError.invalidPreview("\(prefix)\(screen) is also the name of the preview at \(other)")
+                    throw PreviewError.invalidPreview(".twinshot(\"\(screen)\") also marks the preview at \(other)")
                 }
                 screens[screen] = entry.location
-                let view = try previewView(entry.preview)
                 try capture(size: size, scale: scale, to: URL(fileURLWithPath: out).appendingPathComponent(screen)) {
                     wrap(view)
                 }
@@ -97,15 +97,23 @@ extension Twinshot {
         }
         if !errors.isEmpty { throw PreviewError.failed(errors) }
         if screens.isEmpty {
-            throw PreviewError.invalidPreview(all ? "no #Preview without traits was found" : "no #Preview is named \(prefix)<screen>")
+            throw PreviewError.invalidPreview(all ? "no SwiftUI #Preview without traits was found" : "no #Preview is marked .twinshot(_:)")
         }
+    }
+
+    /// The screen `view` is marked as, read by laying it out once.
+    static func markedScreen(_ view: AnyView, size: CGSize) -> String? {
+        var screen: String?
+        _ = render(view.onPreferenceChange(TwinshotScreenKey.self) { screen = $0 }, size: size, scale: 1) { _ in }
+        return screen
     }
 
     /// A `#Preview` and what twinshot reads from it.
     struct PreviewEntry {
         /// `<file>:<line>` of the `#Preview`.
         let location: String
-        let name: String?
+        /// Whether it previews a SwiftUI view (rather than a UIKit view or controller).
+        let isView: Bool
         let hasTraits: Bool
         let preview: Preview
     }
@@ -120,14 +128,17 @@ extension Twinshot {
         return try registries.map { registry in
             let location = "\(registry.fileID.split(separator: "/").last ?? ""):\(registry.line)"
             let preview = try registry.makePreview()
-            let name = try field(preview, "displayName")
-            guard name == nil || name is String else {
-                throw PreviewError.unsupported("\(location): the preview name is not a string")
+            guard let dataSource = try field(preview, "dataSource"),
+                  let source = Mirror(reflecting: dataSource).children.first?.value,
+                  let category = try field(source, "contentCategory"),
+                  let kind = try field(category, "rawValue") as? String
+            else {
+                throw PreviewError.unsupported("\(location): the preview content kind cannot be read")
             }
             guard let traits = try field(preview, "traits"), Mirror(reflecting: traits).displayStyle == .collection else {
                 throw PreviewError.unsupported("\(location): the preview traits are not a list")
             }
-            return PreviewEntry(location: location, name: name as? String, hasTraits: !Mirror(reflecting: traits).children.isEmpty, preview: preview)
+            return PreviewEntry(location: location, isView: kind == "SwiftUI.View", hasTraits: !Mirror(reflecting: traits).children.isEmpty, preview: preview)
         }
     }
 

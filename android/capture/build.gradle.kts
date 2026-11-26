@@ -36,6 +36,9 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-data")
     implementation("androidx.activity:activity:1.9.3")
     api("io.github.sergio-sastre.ComposablePreviewScanner:android:0.10.0")
+    implementation(project(":twinshot-annotations"))
+    // The scanner's annotation info (the @Twinshot screen) is a ClassGraph type.
+    implementation("io.github.classgraph:classgraph:4.8.184")
 
     testImplementation("androidx.compose.foundation:foundation")
     testImplementation("junit:junit:4.13.2")
