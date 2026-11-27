@@ -62,9 +62,11 @@ private fun ProfilePreview() { ... }
 - **Android**：`android/annotations`（`@Twinshot`の定義だけ）を`implementation`で追加します（[例](../examples/android/app/build.gradle.kts)）。
 - **iOS**：Swiftパッケージの`TwinshotMarker`（`.twinshot(_:)`だけ）をアプリのターゲットに追加します。描画の仕組み（`TwinshotCapture`）はテストのターゲットにだけ追加します（[例](../examples/ios/project.yml)）。
 
-プレビューのダークモードや文字倍率などの設定、SwiftUIのtraitsは使わず、テストで決めた画面サイズで描画します。Androidで1つの関数に`@Preview`が複数あるときは、設定のないものを描画します。
+プレビューは次の条件で描画します。
 
-文字はテスト用フォントで描きます。両OSとも、描画するときにすべてのフォント指定をテスト用フォントに置き換えるので、アプリのフォント指定は変えなくてかまいません。
+- **画面サイズ**：テストで決めた大きさで描画します。
+- **プレビューの設定**：ダークモードや文字倍率などの設定、SwiftUIのtraitsは使いません。Androidで1つの関数に`@Preview`が複数あるときは、設定のないものを描画します。
+- **フォント**：両OSとも、すべてのフォント指定をテスト用フォントに置き換えます。アプリのフォント指定は変えなくてかまいません。
 
 文字サイズは整数にし、テストでは影を無効にしてください。
 
