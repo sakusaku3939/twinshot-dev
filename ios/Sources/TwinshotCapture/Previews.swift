@@ -17,15 +17,9 @@ import TwinshotMarker
 /// the `#Preview` macro conforms to), and their views are read out of
 /// `DeveloperToolsSupport.Preview` by reflection.
 extension Twinshot {
-    /// The test font faces, by weight, registered by ``capturePreviews(size:scale:all:wrap:)``.
-    public static let testFaces: [Font.Weight: String] = [
-        .regular: "NotoSansTwinshot-Regular",
-        .semibold: "NotoSansTwinshot-SemiBold",
-        .bold: "NotoSansTwinshot-Bold",
-    ]
-
     public enum PreviewError: Error, CustomStringConvertible {
         case missingEnvironment(String)
+        case fontsNotReplaced
         case invalidPreview(String)
         /// Previews could not be read as twinshot expects; the Xcode version is likely unsupported.
         case unsupported(String)
@@ -35,6 +29,8 @@ extension Twinshot {
             switch self {
             case let .missingEnvironment(name):
                 return "\(name) is not set; launch tests with TEST_RUNNER_\(name)"
+            case .fontsNotReplaced:
+                return "fonts are not replaced with the test font; load TwinshotFonts with DYLD_INSERT_LIBRARIES in the test scheme, and set TEST_RUNNER_TWINSHOT_FONTS"
             case let .invalidPreview(reason):
                 return reason
             case let .unsupported(reason):
@@ -46,9 +42,10 @@ extension Twinshot {
     }
 
     /// Renders every preview marked `.twinshot("<screen>")` into
-    /// `$TWINSHOT_OUT/<screen>`, after registering the test font from
-    /// `$TWINSHOT_FONTS`. `wrap` puts each preview inside what the app needs
-    /// around it, such as switching the app's fonts to ``testFaces``.
+    /// `$TWINSHOT_OUT/<screen>`. Every font is drawn as the test font, which
+    /// TwinshotFonts (loaded with DYLD_INSERT_LIBRARIES) puts in place of the
+    /// app's fonts. `wrap` puts each preview inside what the app's previews
+    /// need around them (for example an environment value the screen reads).
     ///
     /// With `all`, unmarked previews are captured too, named after their
     /// source location (`CartScreen.swift:12`), for `twinshot pair` to suggest
@@ -60,14 +57,8 @@ extension Twinshot {
         all: Bool = false,
         wrap: (AnyView) -> Wrapped
     ) throws {
-        let environment = ProcessInfo.processInfo.environment
-        guard let out = environment["TWINSHOT_OUT"] else { throw PreviewError.missingEnvironment("TWINSHOT_OUT") }
-        guard let fonts = environment["TWINSHOT_FONTS"] else { throw PreviewError.missingEnvironment("TWINSHOT_FONTS") }
-        for name in testFaces.values {
-            let url = URL(fileURLWithPath: fonts).appendingPathComponent("\(name).ttf")
-            guard FileManager.default.fileExists(atPath: url.path) else { throw PreviewError.invalidPreview("\(url.path): no such font") }
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-        }
+        guard let out = ProcessInfo.processInfo.environment["TWINSHOT_OUT"] else { throw PreviewError.missingEnvironment("TWINSHOT_OUT") }
+        guard fontsReplaced() else { throw PreviewError.fontsNotReplaced }
 
         var screens: [String: String] = [:]
         var errors: [String] = []
@@ -99,6 +90,17 @@ extension Twinshot {
         if screens.isEmpty {
             throw PreviewError.invalidPreview(all ? "no SwiftUI #Preview without traits was found" : "no #Preview is marked .twinshot(_:)")
         }
+    }
+
+    /// Renders every marked preview as it is; see ``capturePreviews(size:scale:all:wrap:)``.
+    public static func capturePreviews(size: CGSize, scale: CGFloat = 3, all: Bool = false) throws {
+        try capturePreviews(size: size, scale: scale, all: all) { $0 }
+    }
+
+    /// Whether TwinshotFonts replaces fonts in this process: a system font comes back as the test font.
+    static func fontsReplaced() -> Bool {
+        let font = CTFontCreateWithFontDescriptor(CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: "Helvetica"] as CFDictionary), 17, nil)
+        return (CTFontCopyPostScriptName(font) as String).hasPrefix("NotoSansTwinshot")
     }
 
     /// The screen `view` is marked as, read by laying it out once.

@@ -215,10 +215,9 @@ struct Paragraph: View {
     let color: Color
     let maxLines: Int?
     let width: CGFloat
-    @Environment(\.appFontFaces) private var faces
 
     var body: some View {
-        let font = resolveAppUIFont(style.size, style.weight, faces: faces)
+        let font = resolveAppUIFont(style.size, style.weight)
         Text(text)
             .kerning(style.tracking)
             .foregroundColor(color)

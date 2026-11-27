@@ -30,6 +30,8 @@ targets:
       - target: ProfileApp
       - package: TwinshotCapture
         product: TwinshotCapture
+      - package: TwinshotCapture
+        product: TwinshotFonts
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -44,3 +46,6 @@ schemes:
         ProfileAppTests: [test]
     test:
       targets: [ProfileAppTests]
+      # Draws every font as the test font (see docs/usage.md).
+      environmentVariables:
+        DYLD_INSERT_LIBRARIES: $(BUILT_PRODUCTS_DIR)/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts

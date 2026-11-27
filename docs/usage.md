@@ -64,10 +64,7 @@ private fun ProfilePreview() { ... }
 
 プレビューのダークモードや文字倍率などの設定、SwiftUIのtraitsは使わず、テストで決めた画面サイズで描画します。Androidで1つの関数に`@Preview`が複数あるときは、設定のないものを描画します。
 
-文字はテスト用フォントで描きます。
-
-- **Compose**：アプリの変更は要りません。描画するときに、すべてのフォント指定をテスト用フォントに置き換えます。
-- **SwiftUI**：環境値からフォントを読み取る1つのmodifierに、文字スタイルの設定をまとめます（[`AppFont.swift`](../examples/ios/ProfileApp/AppFont.swift)）。テストからその環境値にテスト用フォントを渡します。
+文字はテスト用フォントで描きます。両OSとも、描画するときにすべてのフォント指定をテスト用フォントに置き換えるので、アプリのフォント指定は変えなくてかまいません。
 
 文字サイズは整数にし、テストでは影を無効にしてください。
 
@@ -102,17 +99,23 @@ class PreviewCaptureTest(private val preview: TwinshotPreview) {
 
 ### iOS
 
-アプリをホストにした単体テストで、`TwinshotCapture` Swiftパッケージを使います。テスト用フォントを登録してから、プレビューを描画します。画面名を読むため、画面名のないプレビューも一度だけレイアウトします。
+アプリをホストにした単体テストで、Swiftパッケージの`TwinshotCapture`を使います。画面名を読むため、画面名のないプレビューも一度だけレイアウトします。
 
 ```swift
 func testPreviews() throws {
-    try Twinshot.capturePreviews(size: CGSize(width: 402, height: 874)) {
-        $0.environment(\.appFontFaces, Twinshot.testFaces)
-    }
+    try Twinshot.capturePreviews(size: CGSize(width: 402, height: 874))
 }
 ```
 
-最後の引数で、すべてのプレビューをまとめて包みます。ここでアプリのフォントの環境値にテスト用フォントを渡します。
+プレビューの外側に必要なもの（画面が読む環境値など）があるときは、最後の引数で、すべてのプレビューをまとめて包みます。
+
+フォントは`TwinshotFonts`が置き換えます。テストのターゲットに`TwinshotCapture`と`TwinshotFonts`を追加し、テストのスキームの環境変数（Edit Scheme > Test > Arguments > Environment Variables）に次を設定します（[例](../examples/ios/project.yml)）。
+
+| 名前 | 値 |
+|---|---|
+| `DYLD_INSERT_LIBRARIES` | `$(BUILT_PRODUCTS_DIR)/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts` |
+
+この設定はスキームに書きます。xcodebuildの`TEST_RUNNER_DYLD_INSERT_LIBRARIES`で渡すと、テストが起動しません。設定がないと、キャプチャはエラーで止まります。
 
 テストは環境変数`SWIFTUI_VIEW_DEBUG=287`、`TWINSHOT_OUT`（出力先）、`TWINSHOT_FONTS`（テスト用フォントのディレクトリ）を付けて起動します。xcodebuildでは、それぞれ先頭に`TEST_RUNNER_`を付けて設定します。
 

@@ -95,14 +95,8 @@ struct FontMetrics {
     let ascent: CGFloat
     let height: CGFloat
 
-    init(_ style: JetsnackTextStyle, faces: [Font.Weight: String]?) {
-        let font: UIFont
-        if let name = faces?[style.weight], let custom = UIFont(name: name, size: style.size) {
-            font = custom
-        } else {
-            let w: UIFont.Weight = style.weight == .bold ? .bold : (style.weight == .semibold ? .semibold : .regular)
-            font = UIFont.systemFont(ofSize: style.size, weight: w)
-        }
+    init(_ style: JetsnackTextStyle) {
+        let font = resolveAppUIFont(style.size, style.weight)
         ascent = font.ascender
         height = font.lineHeight
     }

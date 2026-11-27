@@ -52,13 +52,12 @@ struct GradientTintedIconButton: View {
 
 struct QuantitySelector: View {
     let count: Int
-    @Environment(\.appFontFaces) private var faces
 
     var body: some View {
         let qtyStyle = JetsnackTextStyle.titleMedium.with(weight: .regular)
         let countStyle = JetsnackTextStyle.titleSmall.with(size: 18)
-        let qty = FontMetrics(qtyStyle, faces: faces)
-        let cnt = FontMetrics(countStyle, faces: faces)
+        let qty = FontMetrics(qtyStyle)
+        let cnt = FontMetrics(countStyle)
         HStack(alignment: .center, spacing: 0) {
             JText("Qty", qtyStyle, JetsnackColors.textSecondary)
                 .padding(.trailing, 18)

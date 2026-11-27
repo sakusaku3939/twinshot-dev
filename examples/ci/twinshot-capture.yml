@@ -36,6 +36,7 @@ jobs:
       - id: files  # the shared test fonts; pin the same ref as the compare step
         uses: sakusaku3939/twinshot/examples/ci@main
       # Adjust: project, scheme, test target and a simulator with a 3x screen.
+      # The scheme loads TwinshotFonts with DYLD_INSERT_LIBRARIES (docs/usage.md).
       - run: >
           xcodebuild test -quiet
           -project App.xcodeproj -scheme App
