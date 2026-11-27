@@ -112,7 +112,15 @@ func testPreviews() throws {
 
 プレビューの外側に必要なもの（画面が読む環境値など）があるときは、最後の引数で、すべてのプレビューをまとめて包みます。
 
-テストのターゲットに`TwinshotCapture`と`TwinshotFonts`を追加し、xcodebuildで次の環境変数を付けて実行します。
+テストのターゲットには`TwinshotCapture`と`TwinshotFonts`を追加します。テストは次の環境変数を付けて実行します。
+
+- **`DYLD_INSERT_LIBRARIES`**：`TwinshotFonts`を読み込み、すべてのフォントをテスト用フォントに置き換えます。読み込まれていないと、キャプチャはエラーで止まります。
+- **`SWIFTUI_VIEW_DEBUG=287`**：文字の位置を読み取るために必要です。
+- **`TWINSHOT_OUT`**、**`TWINSHOT_FONTS`**：出力先と、テスト用フォントのディレクトリです。
+
+#### コマンドで実行する
+
+xcodebuildでは、環境変数の先頭に`TEST_RUNNER_`を付けます。
 
 ```sh
 TEST_RUNNER_DYLD_INSERT_LIBRARIES="__CURRENT_VALUE__:$PWD/build/Build/Products/Debug-iphonesimulator/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts" \
@@ -122,11 +130,25 @@ TEST_RUNNER_TWINSHOT_FONTS="path/to/twinshot/fonts" \
 xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build
 ```
 
-- **`DYLD_INSERT_LIBRARIES`**：`TwinshotFonts`を読み込み、すべてのフォントをテスト用フォントに置き換えます。`__CURRENT_VALUE__:`を付けて、Xcodeが設定する値に追加します。パスは`-derivedDataPath`の下に作られます。読み込まれていないと、キャプチャはエラーで止まります。
-- **`SWIFTUI_VIEW_DEBUG=287`**：文字の位置を読み取るために必要です。
-- **`TWINSHOT_OUT`**、**`TWINSHOT_FONTS`**：出力先と、テスト用フォントのディレクトリです。
+`DYLD_INSERT_LIBRARIES`は、`__CURRENT_VALUE__:`を付けてXcodeが設定する値に追加します。`TwinshotFonts`は`-derivedDataPath`の下に作られます。
 
-Xcodeの画面からテストを実行するときは、テストのスキームの環境変数（Edit Scheme > Test > Arguments）に、`DYLD_INSERT_LIBRARIES`を`$(BUILT_PRODUCTS_DIR)/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts`として設定します。「Use the Run action's arguments and environment variables」のチェックは外し、「Expand Variables Based On」でアプリのターゲットを選びます。
+#### Xcodeの画面から実行する
+
+1. Edit Scheme > Test > Argumentsを開きます。
+2. 「Use the Run action's arguments and environment variables」のチェックを外します。
+3. 「Expand Variables Based On」でアプリのターゲットを選びます。
+4. Environment Variablesに次を追加します。
+
+| 名前 | 値 |
+|---|---|
+| `DYLD_INSERT_LIBRARIES` | `$(BUILT_PRODUCTS_DIR)/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts` |
+| `SWIFTUI_VIEW_DEBUG` | `287` |
+| `TWINSHOT_OUT` | 出力先のパス |
+| `TWINSHOT_FONTS` | テスト用フォントのディレクトリ |
+
+#### GitHub Actionsで実行する
+
+[CIの例](../examples/ci/twinshot-capture.yml)に環境変数が入っています。プロジェクト名、スキーム名、テストのターゲット名、シミュレータを書き換えるだけで使えます。`-derivedDataPath`を変えるときは、`TwinshotFonts`のパスも合わせます。詳しくは[GitHub Actions連携](ci.md)を参照してください。
 
 ## 3. 比べる
 
