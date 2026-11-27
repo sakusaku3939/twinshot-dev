@@ -17,6 +17,22 @@
 - 不要なファイルは移行のついでに消す。
 - ドキュメントと例の`sakusaku3939/twinshot`という参照は、OSS版でそのまま正しくなるよう、twinshot-devでも書き換えずに残している。OSS版を作るまでは、GitHubの転送でtwinshot-devが使われる。
 
+### 配布方法（未決）
+
+今はどれもリポジトリをcloneして取り込む。OSS版を作るときに、次を決める。
+
+| 対象 | 今の状態 | 決めること |
+|---|---|---|
+| Androidの描画（`android/capture`） | ソースを取り込む（Jetsnackの例はソースディレクトリを追加） | Maven Centralで公開するか |
+| Androidの画面名（`android/annotations`） | 同上 | 上と同じ。アプリ本体に入るので、公開版が必須 |
+| Gradleプラグイン（`dev.twinshot`） | `includeBuild`で取り込む | Gradle Plugin Portalで公開するか |
+| iOS（`TwinshotCapture`、`TwinshotMarker`、`TwinshotFonts`） | ローカルのSwiftパッケージ | gitのタグでSwiftPM配布するか、CocoaPodsにも対応するか |
+| 比較コマンド（`twinshot`） | `installDist`で自分でビルド | GitHub Releasesのzipか、Homebrewか |
+| テスト用フォント | リポジトリの`fonts/`（CIの例は`examples/ci`から取得） | 配布物に同梱するか |
+
+- `TwinshotFonts`を読み込むパス（`$(BUILT_PRODUCTS_DIR)/PackageFrameworks/...`）は、XcodeのSwiftPMのビルド出力の置き場所に依存する。SwiftPM以外で配るとパスが変わる。
+- Androidのライブラリは、ComposablePreviewScanner（0.10.0）とClassGraph（4.8.184）の版を固定している。公開するときは、依存の版をどう扱うかも決める。
+
 ## 制限事項
 
 細かい制限事項は [limitations.md](limitations.md) にまとめた。公開文書には載せていない。
