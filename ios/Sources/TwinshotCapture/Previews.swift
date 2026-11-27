@@ -30,7 +30,7 @@ extension Twinshot {
             case let .missingEnvironment(name):
                 return "\(name) is not set; launch tests with TEST_RUNNER_\(name)"
             case .fontsNotReplaced:
-                return "fonts are not replaced with the test font; load TwinshotFonts with DYLD_INSERT_LIBRARIES in the test scheme, and set TEST_RUNNER_TWINSHOT_FONTS"
+                return "fonts are not replaced with the test font; pass TEST_RUNNER_DYLD_INSERT_LIBRARIES=__CURRENT_VALUE__:<TwinshotFonts> and TEST_RUNNER_TWINSHOT_FONTS to xcodebuild"
             case let .invalidPreview(reason):
                 return reason
             case let .unsupported(reason):

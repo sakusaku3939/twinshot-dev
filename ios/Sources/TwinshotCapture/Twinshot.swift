@@ -90,6 +90,8 @@ public enum Twinshot {
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
         window.frame = CGRect(origin: .zero, size: size)
         window.rootViewController = host
+        // Always light, whatever the simulator's appearance, as on Android.
+        window.overrideUserInterfaceStyle = .light
         window.isHidden = false
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()

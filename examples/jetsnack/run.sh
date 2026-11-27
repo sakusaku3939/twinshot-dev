@@ -26,6 +26,7 @@ cp android/PreviewCaptureTest.kt "$TESTS/"
 (cd compose-samples/Jetsnack && ./gradlew -q :app:testDebugUnitTest --rerun --tests '*PreviewCaptureTest' -PtwinshotOut="$OUT/android")
 
 (cd ios && xcodegen generate --quiet)
+TEST_RUNNER_DYLD_INSERT_LIBRARIES="__CURRENT_VALUE__:$OUT/DerivedData/Build/Products/Debug-iphonesimulator/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts" \
 TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 TEST_RUNNER_TWINSHOT_OUT="$OUT/ios" TEST_RUNNER_TWINSHOT_FONTS="$ROOT/fonts" xcodebuild test -quiet \
     -project ios/JetsnackPort.xcodeproj -scheme JetsnackPort \
     -destination "id=$UDID" -derivedDataPath "$OUT/DerivedData"

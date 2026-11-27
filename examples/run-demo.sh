@@ -12,6 +12,8 @@ UDID=${UDID:-$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | hea
 rm -rf "$OUT"
 
 (cd ios && xcodegen generate --quiet)
+# TwinshotFonts (built into DerivedData) draws every font as the test font.
+TEST_RUNNER_DYLD_INSERT_LIBRARIES="__CURRENT_VALUE__:$OUT/DerivedData/Build/Products/Debug-iphonesimulator/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts" \
 TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 TEST_RUNNER_TWINSHOT_OUT="$OUT/ios" TEST_RUNNER_TWINSHOT_FONTS="$ROOT/fonts" xcodebuild test -quiet \
     -project ios/ProfileApp.xcodeproj -scheme ProfileApp \
     -destination "id=$UDID" -derivedDataPath "$OUT/DerivedData"

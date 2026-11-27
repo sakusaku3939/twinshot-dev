@@ -36,13 +36,15 @@ jobs:
       - id: files  # the shared test fonts; pin the same ref as the compare step
         uses: sakusaku3939/twinshot/examples/ci@main
       # Adjust: project, scheme, test target and a simulator with a 3x screen.
-      # The scheme loads TwinshotFonts with DYLD_INSERT_LIBRARIES (docs/usage.md).
       - run: >
           xcodebuild test -quiet
           -project App.xcodeproj -scheme App
           -only-testing:AppTests/CaptureTests
           -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
+          -derivedDataPath "$RUNNER_TEMP/DerivedData"
         env:
+          # TwinshotFonts draws every font as the test font (docs/usage.md).
+          TEST_RUNNER_DYLD_INSERT_LIBRARIES: __CURRENT_VALUE__:${{ runner.temp }}/DerivedData/Build/Products/Debug-iphonesimulator/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts
           TEST_RUNNER_SWIFTUI_VIEW_DEBUG: "287"
           TEST_RUNNER_TWINSHOT_OUT: ${{ github.workspace }}/captures/ios
           TEST_RUNNER_TWINSHOT_FONTS: ${{ steps.files.outputs.fonts }}

@@ -92,12 +92,14 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           echo "UDID=$udid" >> "$GITHUB_ENV"
       - run: xcodebuild test -quiet -scheme TwinshotCapture-Package -destination "id=$UDID"
-      # Lists and reads the example app's previews (PreviewReadingTests) and captures them.
+      # Lists and reads the example app's previews (PreviewReadingTests), checks the font
+      # replacement (FontReplacementTests) and captures the previews.
       - working-directory: examples/ios
         run: |
           xcodegen generate --quiet
-          xcodebuild test -quiet -project ProfileApp.xcodeproj -scheme ProfileApp -destination "id=$UDID"
+          xcodebuild test -quiet -project ProfileApp.xcodeproj -scheme ProfileApp -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/DerivedData"
         env:
+          TEST_RUNNER_DYLD_INSERT_LIBRARIES: __CURRENT_VALUE__:${{ runner.temp }}/DerivedData/Build/Products/Debug-iphonesimulator/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts
           TEST_RUNNER_TWINSHOT_OUT: ${{ runner.temp }}/captures
           TEST_RUNNER_TWINSHOT_FONTS: ${{ github.workspace }}/fonts
 

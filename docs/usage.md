@@ -65,6 +65,7 @@ private fun ProfilePreview() { ... }
 プレビューは次の条件で描画します。
 
 - **画面サイズ**：テストで決めた大きさで描画します。
+- **外観**：端末の設定にかかわらず、ライトモードで描画します。
 - **プレビューの設定**：ダークモードや文字倍率などの設定、SwiftUIのtraitsは使いません。Androidで1つの関数に`@Preview`が複数あるときは、設定のないものを描画します。
 - **フォント**：両OSとも、すべてのフォント指定をテスト用フォントに置き換えます。アプリのフォント指定は変えなくてかまいません。
 
@@ -111,15 +112,21 @@ func testPreviews() throws {
 
 プレビューの外側に必要なもの（画面が読む環境値など）があるときは、最後の引数で、すべてのプレビューをまとめて包みます。
 
-フォントは`TwinshotFonts`が置き換えます。テストのターゲットに`TwinshotCapture`と`TwinshotFonts`を追加し、テストのスキームの環境変数（Edit Scheme > Test > Arguments > Environment Variables）に次を設定します（[例](../examples/ios/project.yml)）。
+テストのターゲットに`TwinshotCapture`と`TwinshotFonts`を追加し、xcodebuildで次の環境変数を付けて実行します。
 
-| 名前 | 値 |
-|---|---|
-| `DYLD_INSERT_LIBRARIES` | `$(BUILT_PRODUCTS_DIR)/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts` |
+```sh
+TEST_RUNNER_DYLD_INSERT_LIBRARIES="__CURRENT_VALUE__:$PWD/build/Build/Products/Debug-iphonesimulator/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts" \
+TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 \
+TEST_RUNNER_TWINSHOT_OUT="$PWD/captures/ios" \
+TEST_RUNNER_TWINSHOT_FONTS="path/to/twinshot/fonts" \
+xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build
+```
 
-この設定はスキームに書きます。xcodebuildの`TEST_RUNNER_DYLD_INSERT_LIBRARIES`で渡すと、テストが起動しません。設定がないと、キャプチャはエラーで止まります。
+- **`DYLD_INSERT_LIBRARIES`**：`TwinshotFonts`を読み込み、すべてのフォントをテスト用フォントに置き換えます。`__CURRENT_VALUE__:`を付けて、Xcodeが設定する値に追加します。パスは`-derivedDataPath`の下に作られます。読み込まれていないと、キャプチャはエラーで止まります。
+- **`SWIFTUI_VIEW_DEBUG=287`**：文字の位置を読み取るために必要です。
+- **`TWINSHOT_OUT`**、**`TWINSHOT_FONTS`**：出力先と、テスト用フォントのディレクトリです。
 
-テストは環境変数`SWIFTUI_VIEW_DEBUG=287`、`TWINSHOT_OUT`（出力先）、`TWINSHOT_FONTS`（テスト用フォントのディレクトリ）を付けて起動します。xcodebuildでは、それぞれ先頭に`TEST_RUNNER_`を付けて設定します。
+Xcodeの画面からテストを実行するときは、テストのスキームの環境変数（Edit Scheme > Test > Arguments）に、`DYLD_INSERT_LIBRARIES`を`$(BUILT_PRODUCTS_DIR)/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts`として設定します。「Use the Run action's arguments and environment variables」のチェックは外し、「Expand Variables Based On」でアプリのターゲットを選びます。
 
 ## 3. 比べる
 
