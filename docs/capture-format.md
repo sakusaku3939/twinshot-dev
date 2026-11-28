@@ -31,7 +31,7 @@
 
 | 項目 | 意味 |
 |---|---|
-| `kind` | `text`、またはOS標準のUIコンポーネントの`switch`、`checkbox`、`radio`、`slider`、`progress`、`picker`、`textfield`。 |
+| `kind` | `text`、またはOS標準のUIコンポーネントの`switch`、`checkbox`、`radio`、`slider`、`progress`、`picker`、`textfield`、`navbar`、`tabbar`、`toolbar`、`tabs`、`pagecontrol`。 |
 | `frame` | 論理単位での`[x, y, 幅, 高さ]`。 |
 | `text` | `kind: text`では必須の文字列。範囲を位置で対応付けたあと、完全一致で比べます。 |
 

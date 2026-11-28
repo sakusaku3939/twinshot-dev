@@ -8,7 +8,8 @@ final class ViewTreeTests: XCTestCase {
         for (name, screen, expected) in ViewTreeFixtures.screens {
             var texts: [ViewTree.Object] = [], components: [ViewTree.Object] = []
             _ = try Twinshot.render(screen, size: CGSize(width: 402, height: 600), scale: 3) { root in
-                (texts, components) = try ViewTree.read(root)
+                let tree = try ViewTree.read(root)
+                (texts, components) = (tree.text, tree.components)
             }
             XCTAssertEqual(Set(texts.compactMap { $0["text"] as? String }), Set(expected), name)
             XCTAssertEqual(texts.count, expected.count, "duplicates: \(name)")
@@ -27,7 +28,7 @@ final class ViewTreeTests: XCTestCase {
         }
         var texts: [ViewTree.Object] = []
         _ = try Twinshot.render(screen, size: CGSize(width: 402, height: 600), scale: 3) { root in
-            (texts, _) = try ViewTree.read(root)
+            texts = try ViewTree.read(root).text
         }
         XCTAssertEqual(Set(texts.compactMap { $0["text"] as? String }), Set(strings.filter { !$0.isEmpty } + ["Hello world"]))
     }

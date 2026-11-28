@@ -12,6 +12,7 @@ import androidx.compose.runtime.tooling.LocalInspectionTables
 import androidx.compose.ui.tooling.data.Group
 import androidx.compose.ui.tooling.data.UiToolingDataApi
 import androidx.compose.ui.tooling.data.asTree
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -22,14 +23,18 @@ import androidx.compose.ui.test.onRoot
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.absoluteValue
 
 /**
  * Renders a composable and writes a twinshot capture (`capture.json` +
  * `screenshot.png`) to `directory`.
  *
  * Only what Compose exposes without app changes is recorded: text and
- * platform controls (switch, checkbox, radio, slider, progress, text field).
- * Everything else is compared from pixels.
+ * platform controls. Controls with a semantics role or state (switch,
+ * checkbox, radio, slider, progress, text field, dropdown) are found from
+ * the semantics tree; Material 3 bars, tabs, segmented buttons, date and
+ * time pickers and search bars, from the composition (the data Layout
+ * Inspector uses). Everything else is compared from pixels.
  *
  * With `sources` (the app's source directory), the composables the app's
  * code calls are recorded too, with their source line and bounds, from the
@@ -49,6 +54,7 @@ internal object Twinshot {
         val tables = mutableSetOf<CompositionData>()
         rule.setContent {
             currentComposer.collectParameterInformation()
+            tables.add(currentComposer.compositionData)
             CompositionLocalProvider(LocalInspectionTables provides tables, content = content)
         }
         rule.waitForIdle()
@@ -72,12 +78,28 @@ internal object Twinshot {
 
         val root = rule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
         val density = rule.density.density
+        // Composition bounds are in window coordinates; the screenshot starts at the content view.
+        val origin = IntArray(2)
+        rule.runOnUiThread { rule.activity.findViewById<View>(android.R.id.content).getLocationInWindow(origin) }
+        val window = Window(origin[0], origin[1], density)
+        val materials = mutableListOf<Pair<String, FloatArray>>()
+        tables.forEach { collectMaterial(it.asTree(), window, materials) }
+        val semantics = JSONArray()
+        collect(root, density, semantics)
         val elements = JSONArray()
-        collect(root, density, elements)
+        // What a Material control contains (its title, its items' labels and roles) is the control's.
+        for (i in 0 until semantics.length()) {
+            val element = semantics.getJSONObject(i)
+            val frame = element.getJSONArray("frame").let { f -> FloatArray(4) { f.getDouble(it).toFloat() } }
+            if (materials.none { contains(it.second, frame) }) elements.put(element)
+        }
+        for ((kind, frame) in materials) {
+            elements.put(JSONObject().put("kind", kind).put("frame", JSONArray(frame.toList())))
+        }
         val appFiles = sources?.walkTopDown()?.filter { it.extension == "kt" }?.map { it.name }?.toSet().orEmpty()
         val components = JSONArray()
         if (appFiles.isNotEmpty()) {
-            tables.forEach { collectComponents(it.asTree(), appFiles, density, emptyList(), components) }
+            tables.forEach { collectComponents(it.asTree(), appFiles, window, emptyList(), components) }
         }
         val json = JSONObject()
             .put("schema", SCHEMA)
@@ -90,23 +112,61 @@ internal object Twinshot {
         File(directory, "capture.json").writeText(json.toString(2))
     }
 
+    /** Converts composition bounds (window pixels) to dp from the screenshot's origin. */
+    private class Window(val x: Int, val y: Int, val density: Float) {
+        fun frame(box: IntRect) = floatArrayOf((box.left - x) / density, (box.top - y) / density, box.width / density, box.height / density)
+    }
+
     /** Composables called from the app's own files, with the app composables they are inside. */
-    private fun collectComponents(group: Group, appFiles: Set<String>, density: Float, path: List<String>, out: JSONArray) {
+    private fun collectComponents(group: Group, appFiles: Set<String>, window: Window, path: List<String>, out: JSONArray) {
         val location = group.location
         val name = group.name
         var inner = path
         if (name != null && location?.sourceFile in appFiles && group.box.width > 0 && group.box.height > 0) {
-            val box = group.box
             out.put(
                 JSONObject()
                     .put("name", name)
                     .put("source", "${location!!.sourceFile}:${location.lineNumber}")
-                    .put("frame", JSONArray().put(box.left / density).put(box.top / density).put(box.width / density).put(box.height / density))
+                    .put("frame", JSONArray(window.frame(group.box).toList()))
                     .put("path", JSONArray(path)),
             )
             inner = path + name
         }
-        group.children.forEach { collectComponents(it, appFiles, density, inner, out) }
+        group.children.forEach { collectComponents(it, appFiles, window, inner, out) }
+    }
+
+    /** Package hash the Compose compiler records in source information: `abs(packageName.hashCode())`. */
+    private val MATERIAL3 = "androidx.compose.material3".hashCode().absoluteValue
+
+    /** Material 3 composables that draw a platform control, by the kind of the iOS control they stand for. */
+    private val MATERIAL_KINDS = mapOf(
+        "navbar" to listOf("TopAppBar", "CenterAlignedTopAppBar", "MediumTopAppBar", "LargeTopAppBar"),
+        "tabbar" to listOf("NavigationBar", "NavigationRail"),
+        "toolbar" to listOf("BottomAppBar"),
+        "tabs" to listOf("TabRow", "ScrollableTabRow", "PrimaryTabRow", "SecondaryTabRow", "PrimaryScrollableTabRow", "SecondaryScrollableTabRow"),
+        "picker" to listOf("SingleChoiceSegmentedButtonRow", "MultiChoiceSegmentedButtonRow", "DatePicker", "DateRangePicker", "TimePicker"),
+        "textfield" to listOf("SearchBar", "DockedSearchBar"),
+    ).flatMap { (kind, names) -> names.map { it to kind } }.toMap()
+
+    /**
+     * Calls of Material 3 controls. A call group carries the called function's
+     * name; its body's groups carry the package of the file they are in, which
+     * tells Material's controls from app composables of the same name.
+     */
+    private fun collectMaterial(group: Group, window: Window, out: MutableList<Pair<String, FloatArray>>) {
+        val kind = MATERIAL_KINDS[group.name]
+        if (kind != null && group.box.width > 0 && group.box.height > 0 && group.children.any { it.location?.packageHash == MATERIAL3 }) {
+            out.add(kind to window.frame(group.box))
+            return
+        }
+        group.children.forEach { collectMaterial(it, window, out) }
+    }
+
+    /** Whether [inner] lies within [outer] (both `[x, y, w, h]`), allowing for rounding. */
+    private fun contains(outer: FloatArray, inner: FloatArray): Boolean {
+        val slack = 0.5f
+        return inner[0] >= outer[0] - slack && inner[1] >= outer[1] - slack &&
+            inner[0] + inner[2] <= outer[0] + outer[2] + slack && inner[1] + inner[3] <= outer[1] + outer[3] + slack
     }
 
     private fun collect(node: SemanticsNode, density: Float, out: JSONArray) {
@@ -129,11 +189,12 @@ internal object Twinshot {
         val config = node.config
         val role = config.getOrNull(SemanticsProperties.Role)
         return when {
+            // An exposed dropdown's anchor is a read-only text field with the dropdown role.
+            role == Role.DropdownList -> "picker"
             config.contains(SemanticsProperties.EditableText) -> "textfield"
             role == Role.Switch -> "switch"
             role == Role.Checkbox -> "checkbox"
             role == Role.RadioButton -> "radio"
-            role == Role.DropdownList -> "picker"
             // Sliders also carry progress info; the SetProgress action tells them apart.
             config.contains(SemanticsActions.SetProgress) -> "slider"
             config.contains(SemanticsProperties.ProgressBarRangeInfo) -> "progress"

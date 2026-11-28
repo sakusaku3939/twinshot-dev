@@ -12,9 +12,11 @@ enum ViewTree {
         return CGRect(x: v[0], y: v[1], width: v[2], height: v[3])
     }
 
-    static func read(_ root: UIView) throws -> ([Object], [Object]) {
+    /// Text, app components and the platform controls SwiftUI draws itself (gauges).
+    static func read(_ root: UIView) throws -> (text: [Object], components: [Object], controls: [Object]) {
         var text: [Object] = []
         var components: [Object] = []
+        var controls: [Object] = []
         var hosts = 0
         let selector = NSSelectorFromString("makeViewDebugData")
         func visit(_ view: UIView) throws {
@@ -27,7 +29,7 @@ enum ViewTree {
                 hosts += 1
                 let origin = view.convert(CGPoint.zero, to: root)
                 for node in nodes {
-                    try walk(node, origin: origin, last: .zero, geometry: nil, path: [], text: &text, components: &components)
+                    try walk(node, origin: origin, last: .zero, geometry: nil, path: [], text: &text, components: &components, controls: &controls)
                 }
             }
             for child in view.subviews { try visit(child) }
@@ -43,12 +45,12 @@ enum ViewTree {
                 return seen.insert(key).inserted
             }
         }
-        return (visible(text), visible(components))
+        return (visible(text), visible(components), controls.filter { frame($0).intersects(root.bounds) })
     }
 
     private static func walk(
         _ node: Object, origin: CGPoint, last: CGPoint, geometry: CGRect?, path: [String],
-        text: inout [Object], components: inout [Object]
+        text: inout [Object], components: inout [Object], controls: inout [Object]
     ) throws {
         let properties = node["properties"] as? [Object] ?? []
         let attrs = Dictionary(uniqueKeysWithValues: properties.compactMap { p -> (Int, Object)? in
@@ -74,6 +76,11 @@ enum ViewTree {
             }
             text.append(["kind": "text", "frame": values(geometry), "text": try plainText(string)])
         }
+        if type.hasPrefix("Gauge<"), let geometry {
+            // The whole gauge, its labels included, is the platform's.
+            controls.append(["kind": "progress", "frame": values(geometry)])
+            return
+        }
         // Module-qualified app views have names without generic wrappers.
         if let fullType = attrs[0]?["type"] as? String,
            !fullType.hasPrefix("SwiftUI."), !fullType.hasPrefix("SwiftUICore."),
@@ -82,7 +89,7 @@ enum ViewTree {
             path.append(type)
         }
         for child in node["children"] as? [Object] ?? [] {
-            try walk(child, origin: origin, last: last, geometry: geometry, path: path, text: &text, components: &components)
+            try walk(child, origin: origin, last: last, geometry: geometry, path: path, text: &text, components: &components, controls: &controls)
         }
     }
 

@@ -40,8 +40,9 @@ import kotlin.math.round
  * finding, named after its containing app component, with both colors and,
  * when shifting the area makes it match, how far it moved. Masked text is
  * checked separately (present on both sides, drawn size, position, color,
- * lines, strings) and controls by position. Text that cannot be checked is
- * listed in notes.
+ * lines, strings) and controls by position. Text inside a control of either
+ * side belongs to that control and is not checked. Text that cannot be
+ * checked is listed in notes.
  */
 
 /** ΔE from a text's background above which a pixel counts as glyph ink. */
@@ -360,6 +361,12 @@ private fun compareRows(name: String, base: Side, original: Side, rows: IntArray
             notes.add("text ${Py.repr(element.text.orEmpty())} at ($x, $y) ${w}x$h is not visible in the $which (covered); not compared")
         }
     }
+    for ((side, which) in listOf(base to "base", original to "target")) {
+        for (element in side.elements) if (element.kind == Kind.TEXT && inControl(element, base, original)) {
+            val (x, y, w, h) = element.frame.rounded().map { Py.roundInt(it) }
+            notes.add("text ${Py.repr(element.text.orEmpty())} at ($x, $y) ${w}x$h in the $which is inside a platform control; not compared")
+        }
+    }
     findings += text.findings
     findings += controlFindings(base, target, tol)
     if (baseMasked != null) for (finding in findings) finding.target = unwarp(finding.target, rows, scale)
@@ -421,12 +428,20 @@ private fun masks(base: Side, target: Side): Masks {
                 masks.native.fill(box)
             } else {
                 masks.text.fill(box)
-                masks.regions.fill(rectPixels(element.frame, 1, base.height, base.width, 0))
+                if (!inControl(element, base, target)) masks.regions.fill(rectPixels(element.frame, 1, base.height, base.width, 0))
             }
         }
     }
     return masks
 }
+
+/**
+ * Whether text lies inside a platform control of either side: a title in one
+ * side's navigation bar, where the other side draws its own bar. The control
+ * is masked and checked as a control, so its text is not checked again.
+ */
+private fun inControl(text: Element, base: Side, target: Side): Boolean =
+    (base.elements + target.elements).any { it.kind.native && it.frame.contains(text.frame.centerX, text.frame.centerY) }
 
 /** Platform controls of one side, grown by 1dp, at screenshot resolution. */
 private fun ownControls(side: Side): Mask {
