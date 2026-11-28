@@ -9,10 +9,11 @@ import kotlin.system.exitProcess
  *
  * `twinshot compare` exits 0 when every finding is approved, 1 when open
  * findings remain or screens are missing, and 2 on errors (bad input, or the
- * tool failing), so that 1 always means the screens differ.
+ * tool failing), so that 1 always means the screens differ. `twinshot pair`
+ * only suggests, and exits 0 unless it fails.
  */
 private val USAGE = """
-usage: twinshot [-h] [--version] {compare,approve} ...
+usage: twinshot [-h] [--version] {compare,approve,pair} ...
 
 Visual parity checker for iOS ⇔ Android UIs.
 
@@ -21,6 +22,8 @@ commands:
       compare target screens against base screens
   approve BASE TARGET --approvals DIR --reason TEXT [--screen NAME]... [--check CHECK]... [--finding ID]... [--config TOML]
       record the current open findings (or only those of the given checks or ids) as approved differences
+  pair BASE TARGET
+      suggest which screens that are only on one side to pair, and the screen name to mark both previews with
 
 BASE is the reference capture directory, or a directory of them (one per
 screen); TARGET is the capture directory to check, laid out like BASE.
@@ -31,6 +34,7 @@ private class UsageError(message: String) : Exception(message)
 private enum class Command(val id: String, val options: Set<String>, val flags: Set<String>, val required: Set<String>) {
     COMPARE("compare", setOf("--screen", "--config", "--approvals", "--out"), setOf("--html"), emptySet()),
     APPROVE("approve", setOf("--screen", "--config", "--approvals", "--reason", "--check", "--finding"), emptySet(), setOf("--approvals", "--reason")),
+    PAIR("pair", emptySet(), emptySet(), emptySet()),
 }
 
 private class Args(val command: Command, val base: File, val target: File, private val options: Map<String, List<String>>, private val flags: Set<String>) {
@@ -42,7 +46,7 @@ private class Args(val command: Command, val base: File, val target: File, priva
         fun parse(argv: List<String>): Args {
             val name = argv.firstOrNull() ?: throw UsageError("the following arguments are required: command")
             val command = Command.entries.firstOrNull { it.id == name }
-                ?: throw UsageError("argument command: invalid choice: ${Py.repr(name)} (choose from compare, approve)")
+                ?: throw UsageError("argument command: invalid choice: ${Py.repr(name)} (choose from compare, approve, pair)")
             val positional = mutableListOf<String>()
             val options = HashMap<String, MutableList<String>>()
             val flags = HashSet<String>()
@@ -133,6 +137,22 @@ private fun approveCommand(args: Args): Int {
     return 0
 }
 
+private fun pairCommand(args: Args): Int {
+    val suggestions = Pairing.suggest(loadScreens(args.base), loadScreens(args.target))
+    if (suggestions.pairs.isEmpty() && suggestions.base.isEmpty() && suggestions.target.isEmpty()) {
+        println("every screen is paired")
+        return 0
+    }
+    for (c in suggestions.pairs) {
+        val text = c.text?.let { "%.2f".format(it) } ?: "-"
+        println("${c.base} <-> ${c.target}  (text $text, image ${"%.2f".format(c.image)})")
+        println("  mark both previews as \"${Pairing.suggestName(c.base)}\"")
+    }
+    suggestions.base.forEach { println("no candidate in the target for $it") }
+    suggestions.target.forEach { println("no candidate in the base for $it") }
+    return 0
+}
+
 /** Runs the command line and returns its exit code. */
 fun runCli(argv: List<String>): Int {
     if (argv.any { it == "-h" || it == "--help" }) {
@@ -148,6 +168,7 @@ fun runCli(argv: List<String>): Int {
         when (args.command) {
             Command.COMPARE -> compareCommand(args)
             Command.APPROVE -> approveCommand(args)
+            Command.PAIR -> pairCommand(args)
         }
     } catch (e: UsageError) {
         System.err.println(USAGE.lineSequence().first())

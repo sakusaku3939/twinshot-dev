@@ -17,11 +17,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      # Adjust: the module and the test classes that call Twinshot.capture.
+      # Adjust: the module and the test class that captures the marked previews.
       - env:
           FONTS: ${{ steps.files.outputs.fonts }}
         run: >
-          ./gradlew :app:testDebugUnitTest --tests '*CaptureTest*'
+          ./gradlew :app:testDebugUnitTest --tests '*PreviewCaptureTest'
           -PtwinshotOut="$PWD/captures/android"
           -PtwinshotFonts="$FONTS"
       - uses: actions/upload-artifact@v4
@@ -41,7 +41,10 @@ jobs:
           -project App.xcodeproj -scheme App
           -only-testing:AppTests/CaptureTests
           -destination 'platform=iOS Simulator,name=iPhone 16 Pro'
+          -derivedDataPath "$RUNNER_TEMP/DerivedData"
         env:
+          # TwinshotFonts draws every font as the test font (docs/usage.md).
+          TEST_RUNNER_DYLD_INSERT_LIBRARIES: __CURRENT_VALUE__:${{ runner.temp }}/DerivedData/Build/Products/Debug-iphonesimulator/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts
           TEST_RUNNER_SWIFTUI_VIEW_DEBUG: "287"
           TEST_RUNNER_TWINSHOT_OUT: ${{ github.workspace }}/captures/ios
           TEST_RUNNER_TWINSHOT_FONTS: ${{ steps.files.outputs.fonts }}

@@ -48,7 +48,7 @@ FAIL detail: 11 finding(s), 73% pixel-compared (text 27%, controls 0%)
 
 #### ⚡ エミュレータ不要
 
-AndroidはJVM上で、iOSはシミュレータ上でテストを実行し、それぞれの画面のスクリーンショットを撮影します。各画面はテストから直接描画して比較します。
+AndroidはJVM上で、iOSはシミュレータ上でテストを実行し、それぞれの画面のスクリーンショットを撮影します。各画面はプレビューから直接描画して比較します。
 
 ## 主な機能
 
@@ -68,12 +68,21 @@ AndroidはJVM上で、iOSはシミュレータ上でテストを実行し、そ�
 
 ## クイックスタート
 
-JDK 17以上が必要です。インストール方法と設定項目は[利用ガイド](docs/usage.md)を参照してください。
+JDK 17以上が必要です。詳しくは[利用ガイド](docs/usage.md)を参照してください。
 
-1. **[アプリ側の準備](docs/usage.md#1-アプリ側の準備)**：テスト用に共通のフォントを指定し、影を無効化できるように設定します。
-2. **[描画](docs/usage.md#2-描画)**：ComposeはRobolectricのテスト、SwiftUIはホストアプリケーションを設定した単体テストで描画し、キャプチャを書き出します。
-3. **[比べる](docs/usage.md#3-比べる)**：Gradleプラグインの`twinshotCompare`タスク、または`twinshot compare`コマンドでキャプチャを比較します。
-4. **[承認](docs/usage.md#4-承認)**：意図した差分は`twinshot approve`で記録し、Gitにコミットしてレビューに出します。
+### 🆕 新規アプリへの導入
+
+1. **[アプリ側の準備](docs/usage.md#1-アプリ側の準備)**：両OSのプレビューに同じ画面名（Android`@Twinshot("cart")`、iOS`.twinshot("cart")`）を付けます。
+2. **[描画](docs/usage.md#2-描画)**：画面名を付けたプレビューをテストで描画します。
+3. **[比べる](docs/usage.md#3-比べる)**：`twinshot compare`で比べます。
+4. **[承認](docs/usage.md#4-承認)**：意図した差分を`twinshot approve`で記録します。
+
+### 🔄 既存アプリへの導入
+
+1. `all`を指定して、すべてのプレビューを描画します。
+2. [`twinshot pair`](docs/usage.md#既存アプリへの導入)で、対応するプレビューの候補を探します。
+3. 正しい組の両側に同じ画面名を付けます。
+4. 以降は新規アプリと同じです。
 
 ## GitHub Actions連携
 

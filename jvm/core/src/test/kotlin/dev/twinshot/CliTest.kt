@@ -184,4 +184,68 @@ class CliTest {
         assertEquals(2, runCli(listOf("approve", a.path, b.path, "--approvals", approvals.path, "--reason", "test", "--finding", "0000000000")))
         assertFalse(File(approvals, Approvals.FILE).exists())
     }
+
+    private fun output(block: () -> Int): Pair<Int, String> {
+        val buffer = java.io.ByteArrayOutputStream()
+        val original = System.out
+        System.setOut(java.io.PrintStream(buffer, true, Charsets.UTF_8))
+        try {
+            return block() to buffer.toString(Charsets.UTF_8)
+        } finally {
+            System.setOut(original)
+        }
+    }
+
+    private fun texts(vararg strings: String): (MutableList<Element>) -> Unit = { elements ->
+        val text = elements.first { it.kind == Kind.TEXT }
+        elements.removeAll { it.kind == Kind.TEXT }
+        strings.forEach { elements.add(text.copy(text = it)) }
+    }
+
+    @Test
+    fun pairSuggestsUnpairedScreensThatShowTheSameStrings() {
+        val dir = Fixtures.tempDir()
+        val a = File(dir, "a")
+        val b = File(dir, "b")
+        Fixtures.copy(Fixtures.base("001"), a, "CartKt.CartPreview[default]", texts("Cart", "Total", "Checkout"))
+        Fixtures.copy(Fixtures.base("001"), a, "ProfileKt.ProfilePreview", texts("Profile", "Followers"))
+        Fixtures.copy(Fixtures.base("001"), a, "shared")
+        Fixtures.copy(Fixtures.target("001"), b, "ProfileScreen.swift:40", texts("Profile", "Followers"))
+        Fixtures.copy(Fixtures.target("001"), b, "CartScreen.swift:12[default]", texts("Cart", "Total", "Checkout"))
+        Fixtures.copy(Fixtures.target("001"), b, "shared")
+        val (code, out) = output { runCli(listOf("pair", a.path, b.path)) }
+        assertEquals(0, code)
+        assertTrue("CartKt.CartPreview[default] <-> CartScreen.swift:12[default]  (text 1.00" in out, out)
+        assertTrue("mark both previews as \"cart\"" in out, out)
+        assertTrue("ProfileKt.ProfilePreview <-> ProfileScreen.swift:40  (text 1.00" in out, out)
+        assertTrue("mark both previews as \"profile\"" in out, out)
+        assertFalse("shared" in out, out)
+    }
+
+    @Test
+    fun pairListsScreensWithoutCandidates() {
+        val dir = Fixtures.tempDir()
+        val a = File(dir, "a")
+        val b = File(dir, "b")
+        Fixtures.copy(Fixtures.base("001"), a, "CartKt.CartPreview")
+        Fixtures.copy(Fixtures.base("001"), a, "ProfileKt.ProfilePreview")
+        Fixtures.copy(Fixtures.target("001"), b, "CartScreen.swift:12")
+        val (code, out) = output { runCli(listOf("pair", a.path, b.path)) }
+        assertEquals(0, code)
+        assertEquals(1, out.lines().count { "<->" in it }, out)
+        assertTrue(out.lines().any { it.startsWith("no candidate in the target for ") }, out)
+    }
+
+    @Test
+    fun pairReportsWhenEveryScreenIsPaired() {
+        val (a, b) = pair("home", case = "001")
+        assertEquals(0 to "every screen is paired\n", output { runCli(listOf("pair", a.path, b.path)) })
+    }
+
+    @Test
+    fun suggestedNamesComeFromThePreviewFunctionOrFile() {
+        assertEquals("snack-detail", Pairing.suggestName("SnackDetailKt.SnackDetailPreview[default]#1"))
+        assertEquals("cart-screen", Pairing.suggestName("CartScreen.swift:12[dark]"))
+        assertEquals("profile", Pairing.suggestName("profile"))
+    }
 }

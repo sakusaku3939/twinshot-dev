@@ -11,7 +11,7 @@ UDID=${UDID:-$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | hea
 COMMIT=09aae2013b3e5897f9679e2b7539f505f4f6f7f6
 rm -rf "$OUT"
 
-# Jetsnack at a fixed commit, with the changes in android/jetsnack.patch and the capture tests.
+# Jetsnack at a fixed commit, with the changes in android/jetsnack.patch and the capture test.
 if [ ! -d compose-samples ]; then
     git clone -q --filter=blob:none --no-checkout https://github.com/android/compose-samples
     git -C compose-samples sparse-checkout set Jetsnack
@@ -21,11 +21,12 @@ git -C compose-samples clean -fdq Jetsnack
 git -C compose-samples apply ../android/jetsnack.patch
 TESTS=compose-samples/Jetsnack/app/src/test/java/com/example/jetsnack
 mkdir -p "$TESTS"
-cp android/*CaptureTest.kt "$TESTS/"
+cp android/PreviewCaptureTest.kt "$TESTS/"
 
-(cd compose-samples/Jetsnack && ./gradlew -q :app:testDebugUnitTest --rerun --tests '*CaptureTest' -PtwinshotOut="$OUT/android")
+(cd compose-samples/Jetsnack && ./gradlew -q :app:testDebugUnitTest --rerun --tests '*PreviewCaptureTest' -PtwinshotOut="$OUT/android")
 
 (cd ios && xcodegen generate --quiet)
+TEST_RUNNER_DYLD_INSERT_LIBRARIES="__CURRENT_VALUE__:$OUT/DerivedData/Build/Products/Debug-iphonesimulator/PackageFrameworks/TwinshotFonts.framework/TwinshotFonts" \
 TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287 TEST_RUNNER_TWINSHOT_OUT="$OUT/ios" TEST_RUNNER_TWINSHOT_FONTS="$ROOT/fonts" xcodebuild test -quiet \
     -project ios/JetsnackPort.xcodeproj -scheme JetsnackPort \
     -destination "id=$UDID" -derivedDataPath "$OUT/DerivedData"

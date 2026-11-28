@@ -11,6 +11,9 @@ targets:
     type: application
     platform: iOS
     sources: [JetsnackPort]
+    dependencies:
+      - package: TwinshotCapture
+        product: TwinshotMarker
     info:
       path: JetsnackPort/Info.plist
       properties:
@@ -26,6 +29,9 @@ targets:
     dependencies:
       - target: JetsnackPort
       - package: TwinshotCapture
+        product: TwinshotCapture
+      - package: TwinshotCapture
+        product: TwinshotFonts
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

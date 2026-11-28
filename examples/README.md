@@ -1,6 +1,6 @@
 # サンプルアプリ
 
-`android/`（Jetpack Compose）と`ios/`（SwiftUI）は、同じプロフィール画面を実装したものです。共通のテスト用フォントに切り替えるため、文字スタイルの設定をAndroidの`AppTheme`とiOSの`appFont`にまとめています。3か所に意図的な差を入れるフラグも受け取ります。
+`android/`（Jetpack Compose）と`ios/`（SwiftUI）は、同じプロフィール画面を実装したものです。比べる画面は、両方の画面名`profile`を付けたプレビューです。3か所に意図的な差を入れたプレビュー（`profile-mutated`）もあります。
 
 ![サンプルアプリ。左がAndroid、右がiOS](images/sample-app.png)
 
@@ -16,6 +16,6 @@
 ./run-demo.sh
 ```
 
-AndroidはJVM上で（`./gradlew :app:testDebugUnitTest`）、iOSは起動済みのシミュレータ上の単体テストで描画します。同じ画面どうしは差分0件になり、差を入れた画面では3か所が差分として検出されます。
+AndroidはJVM上で（`./gradlew :app:testDebugUnitTest`）、iOSは起動済みのシミュレータ上の単体テストでプレビューを描画します。同じ画面どうしは差分0件になり、差を入れた画面では3か所が差分として検出されます。
 
 実際のアプリを移植した例は[`jetsnack/`](jetsnack)にあります。

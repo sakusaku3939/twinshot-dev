@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Renders a SwiftUI view and writes a twinshot capture. Call it from a unit
+/// Renders SwiftUI views and writes twinshot captures. Call it from a unit
 /// test hosted in the simulator; the directory can be any host path.
 ///
 /// Text and component bounds come from SwiftUI view-debug trees (internal
@@ -39,7 +39,7 @@ public enum Twinshot {
         }
     }
 
-    public static func capture<Content: View>(
+    static func capture<Content: View>(
         size: CGSize,
         scale: CGFloat = 3,
         to directory: URL,
@@ -90,6 +90,8 @@ public enum Twinshot {
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
         window.frame = CGRect(origin: .zero, size: size)
         window.rootViewController = host
+        // Always light, whatever the simulator's appearance, as on Android.
+        window.overrideUserInterfaceStyle = .light
         window.isHidden = false
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()
