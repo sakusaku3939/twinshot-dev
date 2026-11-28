@@ -5,7 +5,8 @@
 // font a view asks for (system, text style or custom). That call is
 // interposed: the font it would return is swapped for the test font of the
 // same size and nearest weight. Interposing only applies to libraries loaded
-// at launch, so the test scheme loads this one with DYLD_INSERT_LIBRARIES.
+// at launch, so tests load this one with DYLD_INSERT_LIBRARIES (passed to
+// xcodebuild as TEST_RUNNER_DYLD_INSERT_LIBRARIES=__CURRENT_VALUE__:<path>).
 // The test font is registered from $TWINSHOT_FONTS before anything is drawn.
 
 #include <CoreText/CoreText.h>
