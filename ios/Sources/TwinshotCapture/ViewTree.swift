@@ -76,7 +76,8 @@ enum ViewTree {
             }
             text.append(["kind": "text", "frame": values(geometry), "text": try plainText(string)])
         }
-        if type.hasPrefix("Gauge<"), let geometry {
+        // Inside a stack the Gauge node itself is not in the tree; BaseGauge always is.
+        if type.hasPrefix("BaseGauge<"), let geometry {
             // The whole gauge, its labels included, is the platform's.
             controls.append(["kind": "progress", "frame": values(geometry)])
             return

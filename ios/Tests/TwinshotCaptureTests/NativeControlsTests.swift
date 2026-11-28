@@ -39,6 +39,7 @@ final class NativeControlsTests: XCTestCase {
         expect(["picker"], Picker("Size", selection: .constant(1)) { Text("S").tag(0); Text("M").tag(1) }.pickerStyle(.menu))
         expect(["picker"], ColorPicker("Color", selection: .constant(.red)))
         expect(["progress"], Gauge(value: 0.5) { Text("Level") })
+        expect(["progress", "progress"], VStack { ProgressView(value: 0.4); Gauge(value: 0.5) { Text("Level") } }, height: 140)
         expect(["progress"], Gauge(value: 0.5) { Text("Level") }.gaugeStyle(.accessoryCircularCapacity), height: 120)
         expect(["pagecontrol"], TabView { Color.red; Color.blue }.tabViewStyle(.page(indexDisplayMode: .always)), height: 300)
         expect(["navbar"], NavigationStack { Text("Body").navigationTitle("Title") }, height: 400)

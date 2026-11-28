@@ -17,7 +17,7 @@
 
 - iOSの文字の読み取りは、SwiftUIの内部API（view-debug）に依存しています。確認したのはiOS 26.5です。
 - OS標準のUIコンポーネントはUIKitのクラスで探しますが、この対応はAppleが保証していません。iOSの更新で変わると、[`NativeControlsTests`](../../ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift)が失敗します。
-- メニュー形式の選択は、選んだ値を表示するボタン（`UIButton`の`changesSelectionAsPrimaryAction`）として探します。`Gauge`はview-debugツリーの型名で探します。
+- メニュー形式の選択は、選んだ値を表示するボタン（`UIButton`の`changesSelectionAsPrimaryAction`）として探します。`Gauge`はview-debugツリーの型名（`BaseGauge`）で探します。
 - iOS 26以降、下部のツールバーは`UIToolbar`として画面に置かれません。表示中の画面の下側のセーフエリアがナビゲーションの画面より広い分を、ツールバーの範囲とします。確認したのはiOS 26.5です。
 - `#Preview`の一覧と中身には公開APIがありません。Swiftのランタイムの型情報（`PreviewRegistry`への準拠の記録）と、`DeveloperToolsSupport.Preview`のリフレクションで読み取っています。確認したのはXcode 27.2です。読み取れないときは、プレビューを飛ばさずエラーにします。画面名（`.twinshot(_:)`）は公開APIのPreferenceKeyで、各プレビューを一度レイアウトして読みます。
 
