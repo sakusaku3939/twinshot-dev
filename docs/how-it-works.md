@@ -14,31 +14,7 @@
 
 ## OS標準のUIコンポーネント
 
-次のコンポーネントを探して、比較から外します。位置は、同じ種類どうしで比べます。
-
-| 種類 | iOS（SwiftUI） | Android（Compose） |
-|---|---|---|
-| `switch` | `Toggle` | `Switch` |
-| `checkbox` | なし | `Checkbox`、`TriStateCheckbox` |
-| `radio` | なし | `RadioButton` |
-| `slider` | `Slider`、`Stepper` | `Slider` |
-| `progress` | `ProgressView`、`Gauge` | `LinearProgressIndicator`、`CircularProgressIndicator` |
-| `picker` | `Picker`（セグメント、ホイール、メニュー形式）、`DatePicker`、`ColorPicker` | 露出ドロップダウン（`ExposedDropdownMenuBox`）、セグメントボタンの行、`DatePicker`、`DateRangePicker`、`TimePicker` |
-| `textfield` | `TextField`、`SecureField`、`TextEditor`、検索欄（`.searchable`） | `TextField`、`OutlinedTextField`、`BasicTextField`、`SearchBar`、`DockedSearchBar` |
-| `navbar` | ナビゲーションバー（タイトル、ツールバーの項目を含む） | `TopAppBar`、`CenterAlignedTopAppBar`、`MediumTopAppBar`、`LargeTopAppBar` |
-| `tabbar` | `TabView`のタブバー | `NavigationBar`、`NavigationRail` |
-| `toolbar` | 下部のツールバー（`.bottomBar`） | `BottomAppBar` |
-| `tabs` | なし | `TabRow`、`ScrollableTabRow`、`PrimaryTabRow`、`SecondaryTabRow`、`PrimaryScrollableTabRow`、`SecondaryScrollableTabRow` |
-| `pagecontrol` | ページ形式の`TabView`のページ表示 | なし |
-
-- **iOS**：SwiftUIが描画に使うUIKitのクラス（`UISwitch`、`UINavigationBar`、`UITabBar`など）で探します。下部のツールバーは、ツールバーが画面に加える下側のセーフエリアの範囲です。`Gauge`はSwiftUIが自分で描くので、view-debugツリーで探します。
-- **Android**：ロールや状態を持つコンポーネント（スイッチ、チェックボックス、スライダー、入力欄など）は、セマンティクス情報で探します。バー、タブ、セグメントボタン、日付と時刻の選択、検索バーは、Layout Inspectorが使うcompositionの情報で、Material 3のパッケージの関数の呼び出しを探します。アプリが同じ名前の関数を作っても、コンポーネントとしては扱いません。
-
-次のものはアプリの色や形で描かれ、両OSで同じ見た目にできるので、画素で比べます。
-
-- ボタン（`Button`、`FloatingActionButton`、アイコンボタンなど）、チップ、カード
-- リストと表（SwiftUIの`List`、`Form`）。行の中身はアプリのものなので、背景や区切り線も含めて比べます。
-- アイコンと画像（SF SymbolsとMaterial Iconsの違いも差分になります）
+スイッチ、ナビゲーションバー、タブバーなどのOS標準のUIコンポーネントを探して、比較から外します。位置は、同じ種類どうしで比べます。対象の一覧と、両OSで除外する範囲の例は、[OS標準のUIコンポーネント](platform-controls.md)を参照してください。
 
 ## 差分の種類
 

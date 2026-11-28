@@ -98,6 +98,7 @@ PRごとに比較し、結果をPRに表示します。
 - [利用ガイド](docs/usage.md)
 - [GitHub Actions連携](docs/ci.md)
 - [比較の仕組み](docs/how-it-works.md)
+- [OS標準のUIコンポーネント](docs/platform-controls.md)
 - [キャプチャ形式](docs/capture-format.md)
 
 ## ライセンス
