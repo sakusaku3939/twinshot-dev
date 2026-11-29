@@ -17,7 +17,9 @@ twinshotはOS標準のUIコンポーネントの位置を同じ種類どうし�
 | `tabs` | なし | `TabRow`、`ScrollableTabRow`、`PrimaryTabRow`、`SecondaryTabRow`、`PrimaryScrollableTabRow`、`SecondaryScrollableTabRow` |
 | `pagecontrol` | ページ形式の`TabView`のページ表示 | なし |
 
-## コンポーネントの範囲の例
+## 画素の比較から外す範囲
+
+スイッチの形やバーの高さはOSのデザインで決まるため、twinshotはこれらのコンポーネントの範囲を画素の比較から外します。
 
 - スイッチ（`switch`）
 
@@ -77,13 +79,7 @@ twinshotはOS標準のUIコンポーネントの位置を同じ種類どうし�
 
 ![iOSとAndroidのボタン、FAB、チップ、リスト。文字の範囲だけを青で示している](images/platform-controls/not-excluded.png)
 
-## 比べないもの
-
-### コンポーネントの見た目
-
-スイッチの形やバーの高さはOSのデザインで決まります。そろえる必要のない違いなので、画素では比べません。
-
-### コンポーネントの中の文字
+## コンポーネントの中の文字
 
 twinshotはコンポーネント内の文字をコンポーネントの一部として扱い、文字列を自動比較の対象から外します。バーのタイトルやボタンの文言、タブやセグメントの名前、入力欄の文字、日付の表示などはプレビューで見比べてください。
 
