@@ -58,6 +58,8 @@ object Report {
     private const val PANEL_SCALE = 2
     /** Overlay colors for masked areas: text (blue), platform controls (orange). */
     private val SHADE = mapOf(MASK_TEXT to Color(26, 115, 232, 110), MASK_NATIVE to Color(242, 153, 0, 110))
+    /** Outline and label of each side's own platform controls. */
+    private val CONTROL = Color(196, 102, 0)
 
     fun json(run: Run): String = PRETTY.encodeToString(
         ReportJson.serializer(),
@@ -141,6 +143,18 @@ object Report {
             Glyphs.draw(canvas, title, x + 4, 18, Color(32, 33, 36))
             offsets.add(x)
             x += p.width + gap
+        }
+        // Masks cover both sides' controls on both panels; the outlines show which side has which control.
+        g.stroke = BasicStroke(2f)
+        for ((side, index) in listOf(result.base to 0, result.target to 1)) {
+            for (element in side.elements) if (element.kind.native) {
+                val x0 = (offsets[index] + element.frame.x * PANEL_SCALE).toInt()
+                val y0 = (header + element.frame.y * PANEL_SCALE).toInt()
+                g.color = CONTROL
+                g.drawRect(x0, y0, (element.frame.w * PANEL_SCALE).toInt(), (element.frame.h * PANEL_SCALE).toInt())
+                g.fillRect(x0, y0, Glyphs.width(element.kind.id) + 6, 15)
+                Glyphs.draw(canvas, element.kind.id, x0 + 3, y0 + 12, Color.WHITE)
+            }
         }
         g.color = Color(230, 20, 20)
         g.stroke = BasicStroke(3f)
@@ -238,6 +252,10 @@ ul { padding-left: 20px; } li { margin: 2px 0; }
 .note { color: #5f6368; }
 img { max-width: 100%; border: 1px solid #dadce0; margin-top: 8px; }
 img.finding { border: none; margin: 4px 0 12px; }
+.legend { color: #5f6368; font-size: 13px; margin: 4px 0 0; }
+.swatch { display: inline-block; width: 12px; height: 12px; vertical-align: -1px; margin: 0 4px 0 12px; }
+.swatch:first-child { margin-left: 0; }
+.swatch.text { background: rgba(26, 115, 232, 0.43); } .swatch.control { background: rgba(242, 153, 0, 0.43); border: 2px solid #c46600; box-sizing: border-box; }
 """
 
     /** Python's `html.escape`. */
@@ -261,6 +279,10 @@ img.finding { border: none; margin: 4px 0 12px; }
                 (image?.let { path -> "<br><img class=\"finding\" src=\"${escape(path)}\" alt=\"\">" } ?: "") + "</li>"
         } + r.notes.map { "<li class=\"note\">note: ${escape(it)}</li>" }
         if (items.isNotEmpty()) parts.add("<ul>" + items.joinToString("") + "</ul>")
+        parts.add(
+            "<p class=\"legend\"><span class=\"swatch text\"></span>text (not pixel-compared; checked as text) " +
+                "<span class=\"swatch control\"></span>platform controls (not pixel-compared; position checked), outlined on the side that has them</p>",
+        )
         parts.add("<img src=\"${escape(quote(r.name))}.png\" alt=\"${escape(r.name)}: base, target and differing pixels\">")
         parts.add("</section>")
         return parts.joinToString("\n")

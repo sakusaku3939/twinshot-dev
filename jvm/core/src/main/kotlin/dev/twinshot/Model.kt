@@ -40,6 +40,11 @@ enum class Kind(val id: String, val native: Boolean) {
     PROGRESS("progress", true),
     PICKER("picker", true),
     TEXTFIELD("textfield", true),
+    NAVBAR("navbar", true),
+    TABBAR("tabbar", true),
+    TOOLBAR("toolbar", true),
+    TABS("tabs", true),
+    PAGECONTROL("pagecontrol", true),
     ;
 
     companion object {

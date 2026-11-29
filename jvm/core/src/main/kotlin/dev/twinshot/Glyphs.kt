@@ -19,6 +19,9 @@ object Glyphs {
     private val ascent = metrics.getProperty("ascent").toInt()
     private val advances = metrics.getProperty("advances").split(",").map { it.toInt() }
 
+    /** Width (px) of [text] as [draw] draws it. */
+    fun width(text: String): Int = text.sumOf { advances[(if (it.code in 32..126) it.code else '?'.code) - 32] }
+
     /** Draws [text] with its baseline at [baselineY], starting at [x]. */
     fun draw(image: BufferedImage, text: String, x: Int, baselineY: Int, color: Color) {
         var penX = x

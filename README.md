@@ -20,7 +20,7 @@ twinshotは、元の画面と実装した画面を比較し、差分をAIエー�
 
 #### 📱 デザイン差分の検出
 
-フォントの字形やOS標準のUIコンポーネント（スイッチ、スライダーなど）の見た目の違いは除きます。OSごとの見た目を保ちながら、レイアウトや配色のずれを確認できます。
+OSごとの見た目を保ちながら、レイアウトや配色のずれを確認できます。フォントの字形やOS標準のUIコンポーネント（スイッチ、スライダー、ナビゲーションバー、タブバーなど）の見た目の違いは除きます。
 
 <p align="center">
   <img width="800" src="docs/images/report-screen.png" />
@@ -98,6 +98,7 @@ PRごとに比較し、結果をPRに表示します。
 - [利用ガイド](docs/usage.md)
 - [GitHub Actions連携](docs/ci.md)
 - [比較の仕組み](docs/how-it-works.md)
+- [OS標準のUIコンポーネント](docs/platform-controls.md)
 - [キャプチャ形式](docs/capture-format.md)
 
 ## ライセンス

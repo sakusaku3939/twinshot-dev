@@ -13,7 +13,7 @@ final class ViewTreeRenderTests: XCTestCase {
                 screen.environment(\.colorScheme, .light).frame(width: 402, height: 600).background(Color.white),
                 size: CGSize(width: 402, height: 600), scale: 3
             ) { root in
-                (texts, _) = try ViewTree.read(root)
+                texts = try ViewTree.read(root).text
             }
             try assertGlyphsInsideFrames(image, texts: texts, screen: name)
         }

@@ -10,7 +10,8 @@ import UIKit
 /// - **Text** frames and strings are read from every hosting tree, including
 ///   the separate hosting views used for List and Form rows.
 /// - **Platform controls** are found in the rendered view hierarchy by UIKit
-///   class (`UISwitch`, `UISlider`, ...), which SwiftUI uses to draw them.
+///   class (`UISwitch`, `UINavigationBar`, ...), which SwiftUI uses to draw
+///   them. Gauges, which SwiftUI draws itself, come from the debug trees.
 @MainActor
 public enum Twinshot {
     public static let schema = "twinshot/capture@4"
@@ -58,7 +59,9 @@ public enum Twinshot {
         var components: [[String: Any]] = []
         let image = try render(content(), size: size, scale: scale) { root in
             collectControls(root, in: root, into: &controls)
-            (text, components) = try ViewTree.read(root)
+            let tree = try ViewTree.read(root)
+            (text, components) = (tree.text, tree.components)
+            controls += tree.controls
         }
         guard let png = image.pngData() else { throw CaptureError.renderFailed }
         try png.write(to: directory.appendingPathComponent("screenshot.png"))
@@ -110,9 +113,31 @@ public enum Twinshot {
     }
 
     static func collectControls(_ view: UIView, in root: UIView, into out: inout [[String: Any]]) {
-        if !view.isHidden, let kind = kind(of: view) {
-            let frame = view.convert(view.bounds, to: root)
+        guard !view.isHidden else { return }
+        func append(_ kind: String, _ bounds: CGRect, of view: UIView) {
+            let frame = view.convert(bounds, to: root)
+            // Bars moved off screen (a navigation bar with nothing to show) are not drawn.
+            guard frame.intersects(root.bounds) else { return }
             out.append(["kind": kind, "frame": [Double(frame.minX), Double(frame.minY), Double(frame.width), Double(frame.height)]])
+        }
+
+        // Since iOS 26 the bottom toolbar is not a UIToolbar in the hierarchy;
+        // its band is the bottom safe area it adds to the shown screen.
+        if let navigation = view.next as? UINavigationController, !navigation.isToolbarHidden,
+           let top = navigation.topViewController {
+            let height = top.view.safeAreaInsets.bottom - view.safeAreaInsets.bottom
+            if height > 0 {
+                append("toolbar", CGRect(x: 0, y: view.bounds.height - height, width: view.bounds.width, height: height), of: view)
+            }
+        }
+        if let kind = kind(of: view) {
+            var bounds = view.bounds
+            // The page control spans its container; the dots are centered in it.
+            if let pages = view as? UIPageControl {
+                let size = pages.size(forNumberOfPages: pages.numberOfPages)
+                bounds = CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
+            }
+            append(kind, bounds, of: view)
             return
         }
         for subview in view.subviews {
@@ -124,9 +149,15 @@ public enum Twinshot {
         switch view {
         case is UISwitch: return "switch"
         case is UISlider, is UIStepper: return "slider"
-        case is UISegmentedControl, is UIDatePicker, is UIPickerView: return "picker"
+        case is UISegmentedControl, is UIDatePicker, is UIPickerView, is UIColorWell: return "picker"
+        // A menu-style Picker is a pop-up button; a Menu's button does not change selection.
+        case let button as UIButton where button.changesSelectionAsPrimaryAction: return "picker"
         case is UITextField, is UITextView, is UISearchBar: return "textfield"
         case is UIProgressView, is UIActivityIndicatorView: return "progress"
+        case is UINavigationBar: return "navbar"
+        case is UITabBar: return "tabbar"
+        case is UIToolbar: return "toolbar"
+        case is UIPageControl: return "pagecontrol"
         default: return nil
         }
     }

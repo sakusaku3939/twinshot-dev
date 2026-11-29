@@ -29,6 +29,7 @@ class CliTest {
         val page = File(out, "report.html").readText()
         assertTrue("<img src=\"home.png\"" in page && File(out, "home.png").exists())
         assertTrue("[pixels]" in page && "[text_content]" in page)
+        assertTrue("class=\"legend\"" in page)
         assertTrue("<b>Hallo</b>" !in page && "&lt;b&gt;Hallo&lt;/b&gt;" in page)
     }
 

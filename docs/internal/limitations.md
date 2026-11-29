@@ -16,10 +16,16 @@
 ## iOSの内部API
 
 - iOSの文字の読み取りは、SwiftUIの内部API（view-debug）に依存しています。確認したのはiOS 26.5です。
-- OS標準のUIコンポーネントはUIKitのクラスで探しますが、この対応はAppleが保証していません。iOSの更新で変わると、[`NativeControlsTests`](../../ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift)が失敗します。
-- メニュー形式の選択（`.pickerStyle(.menu)`）とGaugeは見つけられず、画素で比べます。
-- UIKitが描くナビゲーションタイトルは文字として読み取れないので、画素で比べます。
+- OS標準のUIコンポーネントはUIKitの型で判定します。コンポーネントと型の対応はAppleが保証していません。iOSの更新でこの対応が変わると、[`NativeControlsTests`](../../ios/Tests/TwinshotCaptureTests/NativeControlsTests.swift)が失敗します。
+- メニュー形式の選択は、選んだ値を表示するボタン（`UIButton`の`changesSelectionAsPrimaryAction`）を使って探します。`Gauge`はview-debugツリーの型名（`BaseGauge`）で探します。
+- iOS 26以降、下部のツールバーは`UIToolbar`として画面に置かれません。そのため、表示中の画面の下側のセーフエリアとナビゲーションの画面の下側のセーフエリアの差から、下部ツールバーの高さを求めます。確認したのはiOS 26.5です。
 - `#Preview`の一覧と中身には公開APIがありません。Swiftのランタイムの型情報（`PreviewRegistry`への準拠の記録）と、`DeveloperToolsSupport.Preview`のリフレクションで読み取っています。確認したのはXcode 27.2です。読み取れないときは、プレビューを飛ばさずエラーにします。画面名（`.twinshot(_:)`）は公開APIのPreferenceKeyで、各プレビューを一度レイアウトして読みます。
+
+## AndroidのMaterial 3のコンポーネント
+
+- バー、タブ、セグメントボタン、日付と時刻の選択、検索バーは、コンポジションの情報（`androidx.compose.ui.tooling.data`、実験的API）で探します。関数名と、その関数本体のパッケージ名（`androidx.compose.material3`）のハッシュで識別します。Material 3で関数名が変わったり別のパッケージに移ったりすると見つけられなくなり、[`PlatformControlsTest`](../../android/capture/src/test/kotlin/dev/twinshot/capture/PlatformControlsTest.kt)が失敗します。
+- 対応しているのは、[OS標準のUIコンポーネント](../platform-controls.md)の表にある安定版の関数です。Material 3 Expressiveのコンポーネント（`ShortNavigationBar`など）は探しません。
+- 時刻の入力欄（`TimeInput`）は探しません。Robolectricでは、分の入力欄についてセマンティクスが返す位置が実際の描画位置より72dp下にずれており、コンポーネントの範囲と一致しないためです。入力欄は`textfield`として扱い、それ以外は画素で比べます。
 
 ## プレビュー
 
@@ -32,10 +38,10 @@
 
 ## 内部APIの検査
 
-上の2つは、[`platform-internals.yml`](../../.github/workflows/platform-internals.yml)で、毎週月曜と手動で検査します。週次の実行が失敗すると、Issueを作ります（同じIssueが開いていればコメントを足します）。
+上の内容は[`platform-internals.yml`](../../.github/workflows/platform-internals.yml)で毎週月曜と手動で検査します。週次の実行が失敗すると、Issueを作ります（同じIssueが開いていればコメントを足します）。
 
-- **iOS**：macOSランナーに入っている、iPhoneのシミュレータがあるすべてのXcode（ベータを含む）で、`PreviewReadingTests`（SwiftUIとUIKitのプレビューの区別、traitsの有無、画面名を読めるか）、`FontReplacementTests`（システムフォント、文字スタイル、独自フォントがテスト用フォントと同じに描かれるか）、キャプチャを実行します。
-- **Android**：`FontReplacementTest`（システム既定、組み込み、アプリ独自のフォントがテスト用フォントと同じに描かれるか）を、固定のComposeと、最新のCompose（実行時だけ差し替え）で実行します。
+- **iOS**：macOSランナーに入っている、iPhoneのシミュレータがあるすべてのXcode（ベータを含む）で、`NativeControlsTests`（OS標準のUIコンポーネントを見つけられるか）、`PreviewReadingTests`（SwiftUIとUIKitのプレビューの区別、traitsの有無、画面名を読めるか）、`FontReplacementTests`（システムフォント、文字スタイル、独自フォントがテスト用フォントと同じに描かれるか）、およびキャプチャを実行します。
+- **Android**：`FontReplacementTest`（システム既定、組み込み、アプリ独自のフォントがテスト用フォントと同じに描かれるか）と`PlatformControlsTest`（Material 3のコンポーネントを見つけられるか）を、固定のComposeと最新のCompose（実行時だけ差し替え）で実行します。
 
 ## 判定
 
