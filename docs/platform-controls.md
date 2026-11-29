@@ -1,6 +1,6 @@
 # OS標準のUIコンポーネント
 
-OS標準のUIコンポーネントは、同じ種類どうしで位置を比べます。
+twinshotはOS標準のUIコンポーネントの位置を同じ種類どうしで比べます。
 
 | 種類 | iOS（SwiftUI） | Android（Compose） |
 |---|---|---|
@@ -9,7 +9,7 @@ OS標準のUIコンポーネントは、同じ種類どうしで位置を比べ�
 | `radio` | なし | `RadioButton` |
 | `slider` | `Slider`、`Stepper` | `Slider` |
 | `progress` | `ProgressView`、`Gauge` | `LinearProgressIndicator`、`CircularProgressIndicator` |
-| `picker` | `Picker`（セグメント、ホイール、メニュー形式）、`DatePicker`、`ColorPicker` | 露出ドロップダウン（`ExposedDropdownMenuBox`）、セグメントボタンの行、`DatePicker`、`DateRangePicker`、`TimePicker` |
+| `picker` | `Picker`（セグメント、ホイール、メニュー形式）、`DatePicker`、`ColorPicker` | ドロップダウンメニュー（`ExposedDropdownMenuBox`）、セグメントボタンの行、`DatePicker`、`DateRangePicker`、`TimePicker` |
 | `textfield` | `TextField`、`SecureField`、`TextEditor`、検索欄（`.searchable`） | `TextField`、`OutlinedTextField`、`BasicTextField`、`SearchBar`、`DockedSearchBar` |
 | `navbar` | ナビゲーションバー（タイトル、ツールバーの項目を含む） | `TopAppBar`、`CenterAlignedTopAppBar`、`MediumTopAppBar`、`LargeTopAppBar` |
 | `tabbar` | `TabView`のタブバー | `NavigationBar`、`NavigationRail` |
@@ -17,7 +17,7 @@ OS標準のUIコンポーネントは、同じ種類どうしで位置を比べ�
 | `tabs` | なし | `TabRow`、`ScrollableTabRow`、`PrimaryTabRow`、`SecondaryTabRow`、`PrimaryScrollableTabRow`、`SecondaryScrollableTabRow` |
 | `pagecontrol` | ページ形式の`TabView`のページ表示 | なし |
 
-## 例
+## コンポーネントの範囲の例
 
 - スイッチ（`switch`）
 
@@ -37,7 +37,7 @@ OS標準のUIコンポーネントは、同じ種類どうしで位置を比べ�
 
 - 選択（`picker`）
 
-  ![iOSのセグメント、メニュー形式、日付、色の選択と、Androidのセグメントボタン、露出ドロップダウンがpickerの範囲になる](images/platform-controls/picker.png)
+  ![iOSのセグメント、メニュー形式、日付、色の選択と、Androidのセグメントボタン、ドロップダウンメニュー（ExposedDropdownMenuBox）がpickerの範囲になる](images/platform-controls/picker.png)
 
 - 日付の選択（`picker`）
 
@@ -73,7 +73,7 @@ OS標準のUIコンポーネントは、同じ種類どうしで位置を比べ�
 
 ## 画素で比べるもの
 
-- ボタン、FAB、チップ、カード、リスト（`List`、`Form`）、アイコンは、アプリ側で色や形を決めるため、画素で比べます。
+ボタン、フローティングアクションボタン（FAB）、チップ、カード、リスト（`List`、`Form`）、アイコンは、アプリ側で色や形を決めるため、画素で比べます。
 
 ![iOSとAndroidのボタン、FAB、チップ、リスト。文字の範囲だけを青で示している](images/platform-controls/not-excluded.png)
 
@@ -81,10 +81,10 @@ OS標準のUIコンポーネントは、同じ種類どうしで位置を比べ�
 
 ### コンポーネントの見た目
 
-スイッチの形やバーの高さは、OSのデザインで決まります。そろえる必要のない違いなので、画素では比べません。
+スイッチの形やバーの高さはOSのデザインで決まります。そろえる必要のない違いなので、画素では比べません。
 
 ### コンポーネントの中の文字
 
-バーのタイトルやボタン、タブやセグメントの名前、入力欄の文字、日付の表示などです。コンポーネントは全体を1つの範囲として位置だけを比べるため、中の文字は比べません。文字列の違いも検出しないので、プレビューで見比べてください。
+twinshotはコンポーネント内の文字をコンポーネントの一部として扱い、文字列を自動比較の対象から外します。バーのタイトルやボタンの文言、タブやセグメントの名前、入力欄の文字、日付の表示などはプレビューで見比べてください。
 
-片側だけがOS標準のコンポーネントを使う画面では、もう片側の同じ範囲にある文字も比べません。その文字は、レポートの注記に出ます（`inside a platform control; not compared`）。
+キャプチャに記録された文字の中心がどちらかの画面のコンポーネントの範囲に入ると、レポートにその文字を `inside a platform control; not compared` と注記します。

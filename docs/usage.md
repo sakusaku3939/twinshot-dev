@@ -167,7 +167,7 @@ twinshot compare captures/android captures/ios --approvals twinshot-approvals --
 出力先（既定は`twinshot-out/`）に次を書き出します。
 
 - `report.json`：画面ごとの差分（`findings`）と注記（`notes`）
-- `<画面>.png`：基準、比較対象、異なる画素を並べた画像。比較から外した範囲を色で示します（文字は青、OS標準のUIコンポーネントはオレンジ）。OS標準のUIコンポーネントは、それを持つ側に枠と種類名（`navbar`など）を描きます
+- `<画面>.png`：基準、比較対象、異なる画素を並べた画像。比較から外した範囲を色で示します（文字は青、OS標準のUIコンポーネントはオレンジ）。OS標準のUIコンポーネントがある側には枠と種類名（`navbar`など）を描きます
 - `findings/<id>.png`：差分ごとに、該当箇所の基準と比較対象を並べた画像
 - `report.html`（`--html`のとき）：差分と画像を1ページにまとめたもの
 

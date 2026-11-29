@@ -6,7 +6,7 @@
 ./run.sh
 ```
 
-`run.sh`は、[android/compose-samples](https://github.com/android/compose-samples)を固定のコミットで`compose-samples/`へcloneし、変更を当ててから両方の画面を描画して比べます。商品詳細画面では戻るボタンの大きさなどが差分として検出されます。カート画面では、AndroidがMaterial 3の`TopAppBar`を使い、iOSの移植版が同じ見た目のバーを自前で描いているため、`navbar`がAndroidにしかない差分が1件出ます。
+`run.sh`は[android/compose-samples](https://github.com/android/compose-samples)を`compose-samples/`にクローンし、固定のコミットに変更を適用してから両方の画面を描画して比べます。商品詳細画面では戻るボタンの大きさなどが差分として検出されます。カート画面では、AndroidがMaterial 3の標準コンポーネントである`TopAppBar`を使い、iOSの移植版が同じ見た目のバーを自前で描いているため、`navbar`がAndroidにしかない差分が1件出ます。
 
 - **`android/jetsnack.patch`**：Jetsnackへの変更。比べるプレビューの画面名（`@Twinshot("cart")`、`@Twinshot("detail")`）、Robolectricで描画する設定
 - **`android/PreviewCaptureTest.kt`**：Androidのキャプチャテスト
