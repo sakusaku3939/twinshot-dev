@@ -1,6 +1,6 @@
 # OS標準のUIコンポーネント
 
-OSごとに見た目が違うコンポーネントは、位置を同じ種類どうしで比べます。
+- OS標準のUIコンポーネントは、同じ種類どうしで位置を比べます。
 
 | 種類 | iOS（SwiftUI） | Android（Compose） |
 |---|---|---|
@@ -19,72 +19,73 @@ OSごとに見た目が違うコンポーネントは、位置を同じ種類ど
 
 ## 例
 
-**スイッチ（`switch`）**
+- スイッチ（`switch`）
 
-![iOSのToggleとAndroidのSwitchがswitchの範囲になる](images/platform-controls/switch.png)
+  ![iOSのToggleとAndroidのSwitchがswitchの範囲になる](images/platform-controls/switch.png)
 
-**チェックボックス、ラジオボタン（`checkbox`、`radio`）**
+- チェックボックス、ラジオボタン（`checkbox`、`radio`）
 
-![Androidのチェックボックスとラジオボタンがそれぞれの範囲になる](images/platform-controls/checkbox.png)
+  ![Androidのチェックボックスとラジオボタンがそれぞれの範囲になる](images/platform-controls/checkbox.png)
 
-**スライダー、ステッパー（`slider`）**
+- スライダー、ステッパー（`slider`）
 
-![iOSのSliderとStepper、AndroidのSliderがsliderの範囲になる](images/platform-controls/slider.png)
+  ![iOSのSliderとStepper、AndroidのSliderがsliderの範囲になる](images/platform-controls/slider.png)
 
-**進捗（`progress`）**
+- 進捗（`progress`）
 
-![iOSのProgressViewとGauge、AndroidのLinearProgressIndicatorとCircularProgressIndicatorがprogressの範囲になる](images/platform-controls/progress.png)
+  ![iOSのProgressViewとGauge、AndroidのLinearProgressIndicatorとCircularProgressIndicatorがprogressの範囲になる](images/platform-controls/progress.png)
 
-**選択（`picker`）**
+- 選択（`picker`）
 
-![iOSのセグメント、メニュー形式、日付、色の選択と、Androidのセグメントボタン、露出ドロップダウンがpickerの範囲になる](images/platform-controls/picker.png)
+  ![iOSのセグメント、メニュー形式、日付、色の選択と、Androidのセグメントボタン、露出ドロップダウンがpickerの範囲になる](images/platform-controls/picker.png)
 
-**日付の選択（`picker`）**
+- 日付の選択（`picker`）
 
-![AndroidのDatePicker全体がpickerの範囲になる](images/platform-controls/datepicker.png)
+  ![AndroidのDatePicker全体がpickerの範囲になる](images/platform-controls/datepicker.png)
 
-**入力欄（`textfield`）**
+- 入力欄（`textfield`）
 
-![iOSとAndroidの入力欄がtextfieldの範囲になる](images/platform-controls/textfield.png)
+  ![iOSとAndroidの入力欄がtextfieldの範囲になる](images/platform-controls/textfield.png)
 
-**検索欄（`textfield`）**
+- 検索欄（`textfield`）
 
-![iOSは下部の検索欄がtextfield、上部がnavbar、AndroidはSearchBar全体がtextfieldの範囲になる](images/platform-controls/search.png)
+  ![iOSは下部の検索欄がtextfield、上部がnavbar、AndroidはSearchBar全体がtextfieldの範囲になる](images/platform-controls/search.png)
 
-**ナビゲーションバー（`navbar`）**
+- ナビゲーションバー（`navbar`）
 
-![iOSのナビゲーションバーとAndroidのTopAppBarが、タイトルと編集ボタンを含めてnavbarの範囲になる](images/platform-controls/navbar.png)
+  ![iOSのナビゲーションバーとAndroidのTopAppBarが、タイトルと編集ボタンを含めてnavbarの範囲になる](images/platform-controls/navbar.png)
 
-**タブバー（`tabbar`）**
+- タブバー（`tabbar`）
 
-![iOSのタブバーとAndroidのNavigationBarがtabbarの範囲になる](images/platform-controls/tabbar.png)
+  ![iOSのタブバーとAndroidのNavigationBarがtabbarの範囲になる](images/platform-controls/tabbar.png)
 
-**下部のツールバー（`toolbar`）**
+- 下部のツールバー（`toolbar`）
 
-![iOSの下部のツールバーとAndroidのBottomAppBarがtoolbarの範囲になる](images/platform-controls/toolbar.png)
+  ![iOSの下部のツールバーとAndroidのBottomAppBarがtoolbarの範囲になる](images/platform-controls/toolbar.png)
 
-**タブ（`tabs`）**
+- タブ（`tabs`）
 
-![AndroidのPrimaryTabRowがtabsの範囲になる](images/platform-controls/tabs.png)
+  ![AndroidのPrimaryTabRowがtabsの範囲になる](images/platform-controls/tabs.png)
 
-**ページ表示（`pagecontrol`）**
+- ページ表示（`pagecontrol`）
 
-![iOSのページ形式のTabViewのページ表示がpagecontrolの範囲になる](images/platform-controls/pagecontrol.png)
+  ![iOSのページ形式のTabViewのページ表示がpagecontrolの範囲になる](images/platform-controls/pagecontrol.png)
 
 ## 画素で比べるもの
 
-ボタン、FAB、チップ、カード、リスト（`List`、`Form`）、アイコンは、アプリの色や形で描くので画素で比べます。
+- ボタン、FAB、チップ、カード、リスト（`List`、`Form`）、アイコンは、アプリ側で色や形を決めるため、画素で比べます。
 
 ![iOSとAndroidのボタン、FAB、チップ、リスト。文字の範囲だけを青で示している](images/platform-controls/not-excluded.png)
 
 ## 比べないもの
 
-### コンポーネントの範囲の画素
+- コンポーネントの範囲の画素
+  - スイッチの形やナビゲーションバーの高さはOSのデザインに従うため、画素の比較から外します。
+  - 位置の比較で、コンポーネントのずれを検出します。
+  - 片側にだけあるコンポーネントは、`control_missing`または`control_extra`として報告します。
 
-スイッチの形やナビゲーションバーの高さは、OSのデザインで決まります。そろえるべきではない違いなので、画素では比べません。代わりに位置を比べるので、コンポーネントがずれた場合や、片側にしかない場合（`control_missing`、`control_extra`）は検出できます。
-
-### コンポーネントの中の文字
-
-バーのタイトルやタブの名前の位置は、OSごとに違います（iOSのタイトルは中央、AndroidのTopAppBarは左寄せ）。文字として比べると、デザインどおりの違いが差分になります。また、片側がOSのバー、もう片側が自前のバーの場合は、`control_missing`と同じ違いが文字の差分としても出ます。
-
-そのため、タイトルの文字列の誤りは検出できません。バーのタイトルなどは、プレビューで確認してください。片側の文字がもう片側のコンポーネントの範囲にある場合は、レポートの注記（`inside a platform control; not compared`）にその文字を出します。
+- コンポーネントの中の文字
+  - バーのタイトルやタブ名は、OSごとの配置の違いを差分として扱わないよう、文字の比較から外します。
+  - 片側がOS標準のバー、もう片側が自作のバーの場合も、コンポーネントの差分と文字の差分が重複するのを防ぎます。
+  - タイトルなどの文字列の誤りは検出できないため、プレビューで確認してください。
+  - 片側の文字がもう片側のコンポーネントの範囲にある場合は、その文字をレポートの注記（`inside a platform control; not compared`）に表示します。
