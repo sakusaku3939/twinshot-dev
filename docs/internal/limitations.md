@@ -24,7 +24,7 @@
 ## AndroidのMaterial 3のコンポーネント
 
 - バー、タブ、セグメントボタン、日付と時刻の選択、検索バーは、compositionの情報（`androidx.compose.ui.tooling.data`、実験的API）で探します。関数の名前と、その中身のパッケージ（`androidx.compose.material3`のハッシュ）で判定します。Material 3で名前が変わったり、別のパッケージに移ったりすると見つけられなくなり、[`PlatformControlsTest`](../../android/capture/src/test/kotlin/dev/twinshot/capture/PlatformControlsTest.kt)が失敗します。
-- 対応しているのは、[OS標準のUIコンポーネント](../platform-controls.md#対象)の表にある安定版の関数です。Material 3 Expressiveのコンポーネント（`ShortNavigationBar`など）は探しません。
+- 対応しているのは、[OS標準のUIコンポーネント](../platform-controls.md)の表にある安定版の関数です。Material 3 Expressiveのコンポーネント（`ShortNavigationBar`など）は探しません。
 - 時刻の入力欄（`TimeInput`）は探しません。Robolectricでは、分の入力欄のセマンティクスの位置が描画より72dp下にずれて返り、コンポーネントの範囲と対応しないためです。入力欄は`textfield`として、それ以外は画素で比べます。
 
 ## プレビュー
