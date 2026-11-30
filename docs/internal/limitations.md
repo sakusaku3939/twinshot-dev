@@ -21,6 +21,13 @@
 - iOS 26以降、下部のツールバーは`UIToolbar`として画面に置かれません。そのため、表示中の画面の下側のセーフエリアとナビゲーションの画面の下側のセーフエリアの差から、下部ツールバーの高さを求めます。確認したのはiOS 26.5です。
 - `#Preview`の一覧と中身には公開APIがありません。Swiftのランタイムの型情報（`PreviewRegistry`への準拠の記録）と、`DeveloperToolsSupport.Preview`のリフレクションで読み取っています。確認したのはXcode 27.2です。読み取れないときは、プレビューを飛ばさずエラーにします。画面名（`.twinshot(_:)`）は公開APIのPreferenceKeyで、各プレビューを一度レイアウトして読みます。
 
+## 描かれない文字
+
+- 描かれない文字は要素にしません。iOSでは`.hidden()`と`.opacity(0)`（`.redacted(reason: .privacy)`が元の文字にかけるものを含む）の中の文字、Androidでは`Modifier.alpha(0f)`と`Modifier.graphicsLayer(alpha = 0f)`の中の文字です。iOSはview-debugツリーの`_HiddenModifier`と`_OpacityEffect`、Androidは修飾子のインスペクタの値（Layout Inspectorが使う情報）で判定します。
+- 次の書き方は判定できないため、描かれない文字も要素になります。
+  - iOSの`ViewThatFits`で選ばれなかった候補。view-debugツリーには、選ばれた候補と、測って外れた候補が区別なく並びます（並び順も宣言順ではありません）。選んだ候補はレイアウトの内部状態にしかなく、ツリーの子と対応づけられません。
+  - Androidの`Modifier.graphicsLayer { alpha = 0f }`（ラムダで値を設定する書き方）。値がラムダの中にあり、インスペクタの値に出ません。
+
 ## AndroidのMaterial 3のコンポーネント
 
 - バー、タブ、セグメントボタン、日付と時刻の選択、検索バーは、コンポジションの情報（`androidx.compose.ui.tooling.data`、実験的API）で探します。関数名と、その関数本体のパッケージ名（`androidx.compose.material3`）のハッシュで識別します。Material 3で関数名が変わったり別のパッケージに移ったりすると見つけられなくなり、[`PlatformControlsTest`](../../android/capture/src/test/kotlin/dev/twinshot/capture/PlatformControlsTest.kt)が失敗します。

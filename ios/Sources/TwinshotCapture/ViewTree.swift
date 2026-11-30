@@ -70,6 +70,8 @@ enum ViewTree {
                 geometry = CGRect(x: origin.x + last.x, y: origin.y + last.y, width: s[0], height: s[1])
             }
         }
+        let drawn = try draws(type, attrs)
+        let textCount = text.count
         if type == "StyledTextContentView" {
             guard let geometry, let string = findString(attrs[1] ?? [:]) else {
                 throw Twinshot.CaptureError.invalidDebugData("text has no string or geometry")
@@ -91,6 +93,25 @@ enum ViewTree {
         }
         for child in node["children"] as? [Object] ?? [] {
             try walk(child, origin: origin, last: last, geometry: geometry, path: path, text: &text, components: &components, controls: &controls)
+        }
+        // Only text: the subtree still lays out and positions what follows it.
+        if !drawn { text.removeSubrange(textCount...) }
+    }
+
+    /// .hidden() and .opacity(0) lay their content out without drawing it;
+    /// .redacted(reason: .privacy) puts the original text under .opacity(0).
+    private static func draws(_ type: String, _ attrs: [Int: Object]) throws -> Bool {
+        switch type {
+        case "_HiddenModifier":
+            return false
+        case "_OpacityEffect":
+            let fields = attrs[1]?["subattributes"] as? [Object] ?? []
+            guard let opacity = fields.first(where: { $0["name"] as? String == "opacity" })?["value"] as? Double else {
+                throw Twinshot.CaptureError.invalidDebugData("opacity has no value")
+            }
+            return opacity > 0
+        default:
+            return true
         }
     }
 
