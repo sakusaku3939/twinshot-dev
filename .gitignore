@@ -12,6 +12,6 @@ examples/ios/*.xcodeproj/
 examples/ios/DerivedData/
 xcuserdata/
 # Japanese test fonts are generated with fonts/make_test_fonts.py --japanese
-fonts/NotoSansTwinshot*JP-*.ttf
+fonts/japanese/
 examples/jetsnack/compose-samples/
 examples/jetsnack/ios/*.xcodeproj/

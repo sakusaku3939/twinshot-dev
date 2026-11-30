@@ -50,6 +50,7 @@ internal object Twinshot {
         rule: AndroidComposeTestRule<*, out ComponentActivity>,
         directory: File,
         sources: File? = null,
+        glyphs: TestFontGlyphs? = null,
         content: @Composable () -> Unit,
     ) {
         val tables = mutableSetOf<CompositionData>()
@@ -59,6 +60,9 @@ internal object Twinshot {
             CompositionLocalProvider(LocalInspectionTables provides tables, content = content)
         }
         rule.waitForIdle()
+        val root = rule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+        val density = rule.density.density
+        glyphs?.check(drawnText(root, density))
         directory.mkdirs()
         // Drawn directly rather than with captureToImage, which waits for a
         // window redraw that Robolectric never delivers.
@@ -77,8 +81,6 @@ internal object Twinshot {
         }
         File(directory, "screenshot.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
-        val root = rule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
-        val density = rule.density.density
         // Composition bounds are in window coordinates; the screenshot starts at the content view.
         val origin = IntArray(2)
         rule.runOnUiThread { rule.activity.findViewById<View>(android.R.id.content).getLocationInWindow(origin) }
@@ -181,6 +183,16 @@ internal object Twinshot {
                 (info.modifier as? InspectableValue)?.inspectableElements.orEmpty().any { it.name == "alpha" && it.value == 0f }
             }
         }
+    /** Every text the semantics tree says is drawn, controls' included, with its frame in dp. */
+    private fun drawnText(node: SemanticsNode, density: Float): List<Pair<String, FloatArray>> {
+        val b = node.boundsInRoot
+        val frame = floatArrayOf(b.left / density, b.top / density, b.width / density, b.height / density)
+        val texts = listOfNotNull(
+            node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text },
+            node.config.getOrNull(SemanticsProperties.EditableText)?.text,
+        ).filter { it.isNotEmpty() }.map { it to frame }
+        return texts + node.children.flatMap { drawnText(it, density) }
+    }
 
     private fun collect(node: SemanticsNode, density: Float, out: JSONArray) {
         val kind = kindOf(node)?.takeUnless { it == "text" && isTransparent(node) }

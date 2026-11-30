@@ -68,8 +68,10 @@ object TwinshotPreviews {
 
     /**
      * Renders [preview] with every font replaced by the test font and writes
-     * its capture. [wrap] puts each preview inside what the app's previews
-     * need around them (for example a CompositionLocal the screen reads).
+     * its capture. Fails, writing nothing, when the preview draws characters
+     * the test font has no glyph for. [wrap] puts each preview inside what
+     * the app's previews need around them (for example a CompositionLocal
+     * the screen reads).
      */
     fun capture(
         rule: AndroidComposeTestRule<*, out ComponentActivity>,
@@ -84,7 +86,7 @@ object TwinshotPreviews {
             Font(File(fonts, "NotoSansTwinshot-SemiBold.ttf"), FontWeight.SemiBold),
             Font(File(fonts, "NotoSansTwinshot-Bold.ttf"), FontWeight.Bold),
         )
-        Twinshot.capture(rule, out, sources) {
+        Twinshot.capture(rule, out, sources, TestFontGlyphs(fonts)) {
             CompositionLocalProvider(
                 LocalFontFamilyResolver provides testFontResolver(LocalFontFamilyResolver.current, font),
                 LocalInspectionMode provides true,
