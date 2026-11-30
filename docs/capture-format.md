@@ -33,6 +33,6 @@
 |---|---|
 | `kind` | `text`、またはOS標準のUIコンポーネントの`switch`、`checkbox`、`radio`、`slider`、`progress`、`picker`、`textfield`、`navbar`、`tabbar`、`toolbar`、`tabs`、`pagecontrol`。 |
 | `frame` | 論理単位での`[x, y, 幅, 高さ]`。 |
-| `text` | `kind: text`では必須の文字列。範囲を位置で対応付けたあと、完全一致で比べます。 |
+| `text` | `kind: text`の文字列。範囲を位置で対応付けたあと、完全一致で比べます。実行した時刻で表示が変わる文字（iOSの`Text(date, style: .timer)`、`.relative`、`.offset`、`Text(timerInterval:)`）では省略します。その範囲は文字列を比べずにレポートの`notes`にそう書き、位置、大きさ、色、行数は比べます。 |
 
 それ以外の画面上のもの（カード、画像、区切り線、背景）は画素として比べるので、項目は不要です。

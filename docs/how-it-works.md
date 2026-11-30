@@ -25,6 +25,6 @@
 | `text_missing` / `text_extra` | 文字が片側にしか描かれていない |
 | `text_size` / `text_position` | 文字の大きさ、位置が違う |
 | `text_color` / `text_lines` | 文字の色、行数が違う |
-| `text_content` | 文字列が違う（`expected`、`actual`） |
+| `text_content` | 文字列が違う（`expected`、`actual`）。実行した時刻で表示が変わる文字は、文字列を比べずに`notes`に書く |
 | `control_missing` / `control_extra` / `control_position` | OS標準のUIコンポーネントが片側にしかない、または位置が違う |
 | `canvas` | 描画の大きさが違う |

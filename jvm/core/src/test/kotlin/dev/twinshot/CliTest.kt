@@ -71,14 +71,13 @@ class CliTest {
     }
 
     @Test
-    fun captureRequiresTextStringsAndCurrentSchema() {
+    fun captureAllowsTextWithoutStringAndRequiresCurrentSchema() {
         val dir = Fixtures.tempDir()
         val capture = Fixtures.copy(Fixtures.base("001"), dir, "screen")
         val path = File(capture.screenshot.parentFile, "capture.json")
         val original = path.readText()
         path.writeText(original.replaceFirst("\"kind\": \"text\",", "\"kind\": \"text\", \"nope\": 1,").replace(Regex(",\\s*\"text\": \"[^\"]*\"\\s*}"), "}"))
-        val e = assertFailsWith<IllegalArgumentException> { Capture.load(path) }
-        assertTrue("must include a string" in e.message.orEmpty(), e.message)
+        assertTrue(Capture.load(path).elements.any { it.kind == Kind.TEXT && it.text == null })
         path.writeText(original)
         path.writeText(path.readText().replace("twinshot/capture@4", "twinshot/capture@3"))
         val error = assertFailsWith<IllegalArgumentException> { Capture.load(path) }

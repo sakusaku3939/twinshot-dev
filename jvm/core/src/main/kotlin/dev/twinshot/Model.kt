@@ -73,6 +73,7 @@ object RectAsList : KSerializer<Rect> {
     }
 }
 
+/** [text] is null for a control, and for text whose string changes with time (an iOS timer). */
 data class Element(val kind: Kind, val frame: Rect, val text: String? = null)
 
 /** A composable or view called from the app's code, for naming findings. */
@@ -126,9 +127,7 @@ data class Capture(
             }
             if (data.size.size != 2) throw IllegalArgumentException("$jsonPath: size needs 2 numbers")
             val elements = data.elements.map { e ->
-                val kind = Kind.of(e.kind)
-                if (kind == Kind.TEXT && e.text == null) throw IllegalArgumentException("text elements must include a string")
-                Element(kind, e.frame, e.text)
+                Element(Kind.of(e.kind), e.frame, e.text)
             }
             return Capture(dir.name, data.platform, data.scale, Size(data.size[0], data.size[1]), File(dir, data.screenshot), elements, data.components)
         }

@@ -29,7 +29,7 @@ enum ViewTree {
                 hosts += 1
                 let origin = view.convert(CGPoint.zero, to: root)
                 for node in nodes {
-                    try walk(node, origin: origin, last: .zero, geometry: nil, path: [], text: &text, components: &components, controls: &controls)
+                    try walk(node, origin: origin, last: .zero, geometry: nil, timed: false, path: [], text: &text, components: &components, controls: &controls)
                 }
             }
             for child in view.subviews { try visit(child) }
@@ -49,7 +49,7 @@ enum ViewTree {
     }
 
     private static func walk(
-        _ node: Object, origin: CGPoint, last: CGPoint, geometry: CGRect?, path: [String],
+        _ node: Object, origin: CGPoint, last: CGPoint, geometry: CGRect?, timed: Bool, path: [String],
         text: inout [Object], components: inout [Object], controls: inout [Object]
     ) throws {
         let properties = node["properties"] as? [Object] ?? []
@@ -58,7 +58,7 @@ enum ViewTree {
             return (id, attr)
         })
         let type = (attrs[0]?["readableType"] as? String) ?? ""
-        var origin = origin, last = last, geometry = geometry, path = path
+        var origin = origin, last = last, geometry = geometry, timed = timed, path = path
         if type.hasPrefix("SystemScrollView<") {
             origin.x += last.x
             origin.y += last.y
@@ -70,11 +70,20 @@ enum ViewTree {
                 geometry = CGRect(x: origin.x + last.x, y: origin.y + last.y, width: s[0], height: s[1])
             }
         }
+        // Text(date, style: .timer), .relative, .offset and Text(timerInterval:) are stored as
+        // TimeDataFormattingStorage and laid out without a string in the tree.
+        if type == "Text" {
+            timed = contains(attrs[1] ?? [:], "TimeDataFormattingStorage")
+        }
         if type == "StyledTextContentView" {
-            guard let geometry, let string = findString(attrs[1] ?? [:]) else {
+            let string = findString(attrs[1] ?? [:])
+            guard let geometry, string != nil || timed else {
                 throw Twinshot.CaptureError.invalidDebugData("text has no string or geometry")
             }
-            text.append(["kind": "text", "frame": values(geometry), "text": try plainText(string)])
+            // What a timed text shows changes with the time of the run, so it is left without a string.
+            var element: Object = ["kind": "text", "frame": values(geometry)]
+            if let string { element["text"] = try plainText(string) }
+            text.append(element)
         }
         // Inside a stack the Gauge node itself is not in the tree; BaseGauge always is.
         if type.hasPrefix("BaseGauge<"), let geometry {
@@ -90,7 +99,7 @@ enum ViewTree {
             path.append(type)
         }
         for child in node["children"] as? [Object] ?? [] {
-            try walk(child, origin: origin, last: last, geometry: geometry, path: path, text: &text, components: &components, controls: &controls)
+            try walk(child, origin: origin, last: last, geometry: geometry, timed: timed, path: path, text: &text, components: &components, controls: &controls)
         }
     }
 
@@ -102,6 +111,11 @@ enum ViewTree {
             if let value = findString(child) { return value }
         }
         return nil
+    }
+
+    private static func contains(_ attribute: Object, _ storage: String) -> Bool {
+        (attribute["type"] as? String)?.contains(storage) == true
+            || (attribute["subattributes"] as? [Object] ?? []).contains { contains($0, storage) }
     }
 
     /// SwiftUI serializes resolved NSAttributedString values as their description:

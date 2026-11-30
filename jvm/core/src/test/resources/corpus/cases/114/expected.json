@@ -1,0 +1,20 @@
+{
+ "test": "iOS timer text has no string: its wording is not compared and a note says so",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": true,
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [],
+ "notes": [
+  "text at (15, 113) 45x16 in the target changes with time and has no fixed string; wording not checked"
+ ]
+}
