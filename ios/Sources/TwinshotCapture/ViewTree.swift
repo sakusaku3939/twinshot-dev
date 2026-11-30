@@ -36,7 +36,7 @@ enum ViewTree {
                 for node in nodes {
                     // A cell's hosting view lists its own placement, which origin already holds.
                     let placement = try transforms(node)
-                    try walk(node, host: (host, placement), space: host, local: nil, path: [], text: &text, components: &components, controls: &controls)
+                    try walk(node, host: (host, placement), space: host, local: nil, timed: false, path: [], text: &text, components: &components, controls: &controls)
                 }
             }
             for child in view.subviews { try visit(child) }
@@ -56,7 +56,7 @@ enum ViewTree {
     }
 
     private static func walk(
-        _ node: Object, host: (origin: ProjectionTransform, placement: [ProjectionTransform]), space: ProjectionTransform, local: CGRect?, path: [String],
+        _ node: Object, host: (origin: ProjectionTransform, placement: [ProjectionTransform]), space: ProjectionTransform, local: CGRect?, timed: Bool, path: [String],
         text: inout [Object], components: inout [Object], controls: inout [Object]
     ) throws {
         let properties = node["properties"] as? [Object] ?? []
@@ -65,7 +65,7 @@ enum ViewTree {
             return (id, attr)
         })
         let type = (attrs[0]?["readableType"] as? String) ?? ""
-        var space = space, local = local, path = path
+        var space = space, local = local, timed = timed, path = path
         if let p = attrs[3]?["value"] as? [Double], p.count == 2 {
             let chain = try transforms(node)
             if !chain.isEmpty {
@@ -86,13 +86,24 @@ enum ViewTree {
         let geometry = local.map { bounds($0, space) }
         let drawn = try draws(type, attrs)
         let textCount = text.count
+        // Text(date, style: .timer), .relative, .offset and Text(timerInterval:) are stored as
+        // TimeDataFormattingStorage and laid out without a string in the tree.
+        if type == "Text" {
+            timed = contains(attrs[1] ?? [:], "TimeDataFormattingStorage")
+        }
         if type == "StyledTextContentView" {
-            guard let geometry, let string = findString(attrs[1] ?? [:]) else {
+            let string = findString(attrs[1] ?? [:])
+            guard let geometry, string != nil || timed else {
                 throw Twinshot.CaptureError.invalidDebugData("text has no string or geometry")
             }
-            // An empty attributed string describes itself as ""; text without a string draws nothing.
-            if !string.isEmpty {
-                text.append(["kind": "text", "frame": values(geometry), "text": try plainText(string)])
+            if let string {
+                // An empty attributed string describes itself as ""; text without a string draws nothing.
+                if !string.isEmpty {
+                    text.append(["kind": "text", "frame": values(geometry), "text": try plainText(string)])
+                }
+            } else {
+                // What a timed text shows changes with the time of the run, so it is left without a string.
+                text.append(["kind": "text", "frame": values(geometry)])
             }
         }
         // Inside a stack the Gauge node itself is not in the tree; BaseGauge always is.
@@ -109,7 +120,7 @@ enum ViewTree {
             path.append(type)
         }
         for child in node["children"] as? [Object] ?? [] {
-            try walk(child, host: host, space: space, local: local, path: path, text: &text, components: &components, controls: &controls)
+            try walk(child, host: host, space: space, local: local, timed: timed, path: path, text: &text, components: &components, controls: &controls)
         }
         // Only text: the subtree still lays out and positions what follows it.
         if !drawn { text.removeSubrange(textCount...) }
@@ -169,6 +180,11 @@ enum ViewTree {
             if let value = findString(child) { return value }
         }
         return nil
+    }
+
+    private static func contains(_ attribute: Object, _ storage: String) -> Bool {
+        (attribute["type"] as? String)?.contains(storage) == true
+            || (attribute["subattributes"] as? [Object] ?? []).contains { contains($0, storage) }
     }
 
     /// SwiftUI serializes resolved NSAttributedString values as their description:

@@ -40,9 +40,9 @@ import kotlin.math.round
  * finding, named after its containing app component, with both colors and,
  * when shifting the area makes it match, how far it moved. Masked text is
  * checked separately (present on both sides, drawn size, position, color,
- * lines, strings) and controls by position. Text inside a control of either
- * side belongs to that control and is not checked. Text that cannot be
- * checked is listed in notes.
+ * lines, and strings where both sides have one) and controls by position.
+ * Text inside a control of either side belongs to that control and is not
+ * checked. Text that cannot be checked is listed in notes.
  *
  * Notes are of two kinds. `unchecked` notes name what was not compared (what
  * a capture left out, or a part the comparison could not check): the screen
@@ -965,13 +965,17 @@ private fun textFindings(base: Side, target: Side, text: Mask, tol: Tolerance): 
         val rect = Rect(window.x0.toDouble(), window.y0.toDouble(), window.width.toDouble(), window.height.toDouble())
         val label = areaLabel(rect, components(base, target)).replaceFirst("area at", "text at")
         // Pair by region only. Wording is the value being checked, never a matching key. Joining runs also allows different view decomposition.
-        fun wording(side: Side) = side.elements
+        fun texts(side: Side) = side.elements
             .filter { it.kind == Kind.TEXT && rect.contains(it.frame.centerX, it.frame.centerY) }
             .sortedWith(compareBy({ it.frame.y }, { it.frame.x }))
-            .joinToString("") { it.text.orEmpty() }
+        fun wording(side: Side) = texts(side).joinToString("") { it.text.orEmpty() }
         val expected = wording(base)
         val actual = wording(target)
-        if (expected != actual) {
+        // Text without a string shows what changes with time (an iOS timer); its wording cannot be compared, so the screen is unverified until approved.
+        val timed = listOf(base to "base", target to "target").filter { (side, _) -> texts(side).any { it.text == null } }.map { it.second }
+        if (timed.isNotEmpty()) {
+            notes.add(Note(NoteKind.UNCHECKED, "$label in the ${timed.joinToString(" and the ")} changes with time and has no fixed string; wording not checked"))
+        } else if (expected != actual) {
             findings.add(Finding(Check.TEXT_CONTENT, label, "$label says ${Py.repr(actual)} instead of ${Py.repr(expected)}", rect, rect, expected = expected, actual = actual))
         }
         val a = ink(base, region, window)

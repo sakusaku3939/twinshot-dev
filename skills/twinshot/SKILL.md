@@ -69,6 +69,7 @@ iOSでは、プレビューが`.sheet`（`presentationDetents`付きを含む）
 `unchecked`の注記：
 
 - `in the target: the preview presents a sheet; presented content is not captured`：比較対象のプレビューがシートを表示しており、その中身は写っていません。比較対象が空の画面として差分が出るのはこのためです。差分を直す前に、プレビューをシートの中身を直接描く形に書き換えます。`in the base:`で出たときは、基準側のプレビューの問題として人に報告します。
+- `changes with time and has no fixed string; wording not checked`：iOSの`Text(date, style: .timer)`などの、実行した時刻で表示が変わる文字です。文字列は比べていません（位置、大きさ、色、行数は比べています）。表示する文字列が基準と同じになっているかをコードで確かめ、人に報告します。
 
 `info`の注記のうち、次の2つは確かめます。
 
