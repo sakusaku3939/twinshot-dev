@@ -78,4 +78,26 @@ final class ViewTreeTests: XCTestCase {
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
     }
+
+    func testUndrawnTextIsNotAnElement() throws {
+        let screens: [(String, AnyView, [String])] = [
+            ("hidden", AnyView(VStack { Text("Hidden").hidden(); Text("Shown") }), ["Shown"]),
+            ("opacity", AnyView(VStack { Text("Clear").opacity(0); Text("Faint").opacity(0.5); Text("Shown") }), ["Faint", "Shown"]),
+            ("ancestor", AnyView(VStack { VStack { Text("Inner") }.opacity(0.5).opacity(0); Text("Shown") }), ["Shown"]),
+        ]
+        for (name, screen, expected) in screens {
+            var texts: [ViewTree.Object] = []
+            _ = try Twinshot.render(screen, size: CGSize(width: 402, height: 600), scale: 3) { root in
+                texts = try ViewTree.read(root).text
+            }
+            XCTAssertEqual(texts.compactMap { $0["text"] as? String }.sorted(), expected.sorted(), name)
+        }
+        // The privacy redaction draws placeholder glyphs over the original text, which it hides.
+        var texts: [ViewTree.Object] = []
+        _ = try Twinshot.render(Text("Private").privacySensitive().redacted(reason: .privacy), size: CGSize(width: 402, height: 600), scale: 3) { root in
+            texts = try ViewTree.read(root).text
+        }
+        XCTAssertEqual(texts.count, 1)
+        XCTAssertNotEqual(texts.first?["text"] as? String, "Private")
+    }
 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.tooling.data.Group
 import androidx.compose.ui.tooling.data.UiToolingDataApi
 import androidx.compose.ui.tooling.data.asTree
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.platform.InspectableValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -169,8 +170,20 @@ internal object Twinshot {
             inner[0] + inner[2] <= outer[0] + outer[2] + slack && inner[1] + inner[3] <= outer[1] + outer[3] + slack
     }
 
+    /**
+     * Whether a graphics layer with alpha 0 (`Modifier.alpha(0f)`) on the node
+     * or an ancestor keeps it from being drawn, from the modifiers' inspector
+     * values (the data Layout Inspector uses).
+     */
+    private fun isTransparent(node: SemanticsNode): Boolean =
+        generateSequence(node.layoutInfo) { it.parentInfo }.any { layout ->
+            layout.getModifierInfo().any { info ->
+                (info.modifier as? InspectableValue)?.inspectableElements.orEmpty().any { it.name == "alpha" && it.value == 0f }
+            }
+        }
+
     private fun collect(node: SemanticsNode, density: Float, out: JSONArray) {
-        val kind = kindOf(node)
+        val kind = kindOf(node)?.takeUnless { it == "text" && isTransparent(node) }
         val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }?.takeIf { it.isNotEmpty() }
         // Text without a string draws nothing, so it is not a text element.
         if (kind != null && (kind != "text" || text != null)) {
