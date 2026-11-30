@@ -1,6 +1,7 @@
 package dev.twinshot
 
 import java.io.File
+import javax.imageio.ImageIO
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -207,6 +208,33 @@ class CliTest {
         val (code, printed) = output { runCli(listOf("compare", a.path, b.path, "--out", out.path)) }
         assertEquals(0, code, printed)
         assertTrue("PASS screen:" in printed && "  note: " in printed, printed)
+    }
+
+    @Test
+    fun textTheImageDoesNotShowIsNotCheckedAsText() {
+        // Text that is laid out but not drawn (hidden, fully transparent) is in the capture of one side only.
+        // The image shows nothing in its frame, so it is not checked as text and the screens still match.
+        val (a, b) = pair("screen", { elements ->
+            val capture = Fixtures.target("057")
+            val shot = ImageIO.read(capture.screenshot)
+            val scale = capture.scale.toInt()
+            val (w, h) = 40 to 12
+            fun free(x: Int, y: Int) = elements.none { e ->
+                x < e.frame.x + e.frame.w + 2 && e.frame.x - 2 < x + w && y < e.frame.y + e.frame.h + 2 && e.frame.y - 2 < y + h
+            }
+            fun flat(x: Int, y: Int): Boolean {
+                val color = shot.getRGB(x * scale, y * scale)
+                return (y * scale until (y + h) * scale).all { py -> (x * scale until (x + w) * scale).all { px -> shot.getRGB(px, py) == color } }
+            }
+            val (x, y) = (0..capture.size.height.toInt() - h step 4).firstNotNullOf { y ->
+                (0..capture.size.width.toInt() - w step 4).firstOrNull { x -> free(x, y) && flat(x, y) }?.let { it to y }
+            }
+            elements.add(Element(Kind.TEXT, Rect(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble()), "Hidden"))
+        }, case = "057")
+        val out = File(a.parentFile, "out")
+        val (code, printed) = output { runCli(listOf("compare", a.path, b.path, "--out", out.path)) }
+        assertEquals(0, code, printed)
+        assertTrue("PASS screen:" in printed && "text 'Hidden'" in printed && "is not visible in the target (covered)" in printed, printed)
     }
 
     @Test
