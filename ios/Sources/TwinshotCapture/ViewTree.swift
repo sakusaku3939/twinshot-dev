@@ -2,7 +2,11 @@ import SwiftUI
 import UIKit
 
 /// All dependencies on SwiftUI's serialized debug-tree layout live here.
-/// Geometry is local to a hosting view, resetting at each SystemScrollView.
+/// Positions are local to a coordinate space. A node with a position that
+/// lists transforms (scroll content, the content of a scale or rotation
+/// effect) starts a new space: the transforms map it to the hosting view,
+/// innermost first. Transforms on a node without a position do not move
+/// its content.
 @MainActor
 enum ViewTree {
     typealias Object = [String: Any]
@@ -28,8 +32,11 @@ enum ViewTree {
                 }
                 hosts += 1
                 let origin = view.convert(CGPoint.zero, to: root)
+                let host = ProjectionTransform(CGAffineTransform(translationX: origin.x, y: origin.y))
                 for node in nodes {
-                    try walk(node, origin: origin, last: .zero, geometry: nil, path: [], text: &text, components: &components, controls: &controls)
+                    // A cell's hosting view lists its own placement, which origin already holds.
+                    let placement = try transforms(node)
+                    try walk(node, host: (host, placement), space: host, local: nil, path: [], text: &text, components: &components, controls: &controls)
                 }
             }
             for child in view.subviews { try visit(child) }
@@ -49,7 +56,7 @@ enum ViewTree {
     }
 
     private static func walk(
-        _ node: Object, origin: CGPoint, last: CGPoint, geometry: CGRect?, path: [String],
+        _ node: Object, host: (origin: ProjectionTransform, placement: [ProjectionTransform]), space: ProjectionTransform, local: CGRect?, path: [String],
         text: inout [Object], components: inout [Object], controls: inout [Object]
     ) throws {
         let properties = node["properties"] as? [Object] ?? []
@@ -58,25 +65,35 @@ enum ViewTree {
             return (id, attr)
         })
         let type = (attrs[0]?["readableType"] as? String) ?? ""
-        var origin = origin, last = last, geometry = geometry, path = path
-        if type.hasPrefix("SystemScrollView<") {
-            origin.x += last.x
-            origin.y += last.y
-            last = .zero
-        }
+        var space = space, local = local, path = path
         if let p = attrs[3]?["value"] as? [Double], p.count == 2 {
-            last = CGPoint(x: p[0], y: p[1])
-            if let s = attrs[4]?["value"] as? [Double], s.count == 2 {
-                geometry = CGRect(x: origin.x + last.x, y: origin.y + last.y, width: s[0], height: s[1])
+            let chain = try transforms(node)
+            if !chain.isEmpty {
+                let placement = host.placement
+                guard chain.count >= placement.count, Array(chain.suffix(placement.count)) == placement else {
+                    throw Twinshot.CaptureError.invalidDebugData("transforms do not end with the hosting view's placement")
+                }
+                space = chain.dropLast(placement.count).reversed().reduce(host.origin) { $1.concatenating($0) }
+            }
+            // An offset moves its content without sizing it.
+            let s = attrs[4]?["value"] as? [Double]
+            if let s, s.count == 2 {
+                local = CGRect(x: p[0], y: p[1], width: s[0], height: s[1])
+            } else if let size = local?.size {
+                local = CGRect(origin: CGPoint(x: p[0], y: p[1]), size: size)
             }
         }
+        let geometry = local.map { bounds($0, space) }
         let drawn = try draws(type, attrs)
         let textCount = text.count
         if type == "StyledTextContentView" {
             guard let geometry, let string = findString(attrs[1] ?? [:]) else {
                 throw Twinshot.CaptureError.invalidDebugData("text has no string or geometry")
             }
-            text.append(["kind": "text", "frame": values(geometry), "text": try plainText(string)])
+            // An empty attributed string describes itself as ""; text without a string draws nothing.
+            if !string.isEmpty {
+                text.append(["kind": "text", "frame": values(geometry), "text": try plainText(string)])
+            }
         }
         // Inside a stack the Gauge node itself is not in the tree; BaseGauge always is.
         if type.hasPrefix("BaseGauge<"), let geometry {
@@ -92,10 +109,31 @@ enum ViewTree {
             path.append(type)
         }
         for child in node["children"] as? [Object] ?? [] {
-            try walk(child, origin: origin, last: last, geometry: geometry, path: path, text: &text, components: &components, controls: &controls)
+            try walk(child, host: host, space: space, local: local, path: path, text: &text, components: &components, controls: &controls)
         }
         // Only text: the subtree still lays out and positions what follows it.
         if !drawn { text.removeSubrange(textCount...) }
+    }
+
+    /// The transforms from a node's coordinate space to its hosting view's, innermost first.
+    private static func transforms(_ node: Object) throws -> [ProjectionTransform] {
+        let properties = node["properties"] as? [Object] ?? []
+        guard let value = properties.first(where: { $0["id"] as? Int == 2 })?["attribute"] as? Object,
+              let items = (value["value"] as? Object)?["items"] as? [Object] else { return [] }
+        return try items.compactMap { item -> ProjectionTransform? in
+            if item.isEmpty { return nil }
+            if let t = item["translation"] as? [Double], t.count == 2, item.count == 1 {
+                return ProjectionTransform(CGAffineTransform(translationX: t[0], y: t[1]))
+            }
+            // Scale and rotation effects list an affine transform, 3D rotations a projection,
+            // both as 4x4 matrices.
+            if let m = (item["affineTransform"] ?? item["projectionTransform"]) as? [Double], m.count == 16, item.count == 1 {
+                return ProjectionTransform(CATransform3D(
+                    m11: m[0], m12: m[1], m13: m[2], m14: m[3], m21: m[4], m22: m[5], m23: m[6], m24: m[7],
+                    m31: m[8], m32: m[9], m33: m[10], m34: m[11], m41: m[12], m42: m[13], m43: m[14], m44: m[15]))
+            }
+            throw Twinshot.CaptureError.invalidDebugData("unknown transform \(item.keys.sorted())")
+        }
     }
 
     /// .hidden() and .opacity(0) lay their content out without drawing it;
@@ -115,6 +153,14 @@ enum ViewTree {
         }
     }
 
+    /// The bounds of a transformed rectangle.
+    private static func bounds(_ rect: CGRect, _ transform: ProjectionTransform) -> CGRect {
+        let corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+                       CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.maxY)].map { $0.applying(transform) }
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+    }
+
     private static func findString(_ attribute: Object) -> String? {
         if attribute["name"] as? String == "string", let value = attribute["value"] as? String {
             return value
@@ -127,8 +173,9 @@ enum ViewTree {
 
     /// SwiftUI serializes resolved NSAttributedString values as their description:
     /// text{\n attributes\n} for each styled run. Preserve the text of every run.
+    /// Attribute keys are sorted, so a run may start with a non-NS key such as CTTracking.
     static func plainText(_ description: String) throws -> String {
-        let pattern = try NSRegularExpression(pattern: #"(?s)(.*?)\{\n(?=    NS).*?\n\}"#)
+        let pattern = try NSRegularExpression(pattern: #"(?s)(.*?)\{\n(?=    [A-Za-z_][A-Za-z0-9_]* = ).*?\n\}"#)
         let range = NSRange(description.startIndex..., in: description)
         let matches = pattern.matches(in: description, range: range)
         var end = 0, result = ""
