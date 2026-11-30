@@ -84,8 +84,6 @@ enum ViewTree {
             }
         }
         let geometry = local.map { bounds($0, space) }
-        let drawn = try draws(type, attrs)
-        let textCount = text.count
         // Text(date, style: .timer), .relative, .offset and Text(timerInterval:) are stored as
         // TimeDataFormattingStorage and laid out without a string in the tree.
         if type == "Text" {
@@ -122,8 +120,6 @@ enum ViewTree {
         for child in node["children"] as? [Object] ?? [] {
             try walk(child, host: host, space: space, local: local, timed: timed, path: path, text: &text, components: &components, controls: &controls)
         }
-        // Only text: the subtree still lays out and positions what follows it.
-        if !drawn { text.removeSubrange(textCount...) }
     }
 
     /// The transforms from a node's coordinate space to its hosting view's, innermost first.
@@ -144,23 +140,6 @@ enum ViewTree {
                     m31: m[8], m32: m[9], m33: m[10], m34: m[11], m41: m[12], m42: m[13], m43: m[14], m44: m[15]))
             }
             throw Twinshot.CaptureError.invalidDebugData("unknown transform \(item.keys.sorted())")
-        }
-    }
-
-    /// .hidden() and .opacity(0) lay their content out without drawing it;
-    /// .redacted(reason: .privacy) puts the original text under .opacity(0).
-    private static func draws(_ type: String, _ attrs: [Int: Object]) throws -> Bool {
-        switch type {
-        case "_HiddenModifier":
-            return false
-        case "_OpacityEffect":
-            let fields = attrs[1]?["subattributes"] as? [Object] ?? []
-            guard let opacity = fields.first(where: { $0["name"] as? String == "opacity" })?["value"] as? Double else {
-                throw Twinshot.CaptureError.invalidDebugData("opacity has no value")
-            }
-            return opacity > 0
-        default:
-            return true
         }
     }
 
