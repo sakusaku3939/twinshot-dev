@@ -171,13 +171,14 @@ internal object Twinshot {
 
     private fun collect(node: SemanticsNode, density: Float, out: JSONArray) {
         val kind = kindOf(node)
-        if (kind != null) {
+        val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }?.takeIf { it.isNotEmpty() }
+        // Text without a string draws nothing, so it is not a text element.
+        if (kind != null && (kind != "text" || text != null)) {
             val b = node.boundsInRoot
             val element = JSONObject()
                 .put("kind", kind)
                 .put("frame", JSONArray().put(b.left / density).put(b.top / density).put(b.width / density).put(b.height / density))
-            node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }?.takeIf { it.isNotEmpty() }
-                ?.let { element.put("text", it) }
+            text?.let { element.put("text", it) }
             out.put(element)
             // Controls are recorded as one element; their parts are the platform's.
             if (kind != "text") return
