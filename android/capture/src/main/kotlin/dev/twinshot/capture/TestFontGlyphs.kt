@@ -43,7 +43,7 @@ internal class TestFontGlyphs(private val directory: File) {
     private fun Float.round() = String.format(Locale.ROOT, "%.1f", this)
 
     companion object {
-        fun describe(codePoint: Int) = "\"${String(Character.toChars(codePoint))}\" (U+%04X)".format(codePoint)
+        fun describe(codePoint: Int) = "\"${String(Character.toChars(codePoint))}\" (U+${"%04X".format(codePoint)})"
 
         /** CJK symbols, kana, kanji and full-width forms. */
         fun isJapanese(codePoint: Int) = codePoint in 0x3000..0x30FF || codePoint in 0x3400..0x4DBF ||
