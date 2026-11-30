@@ -100,4 +100,27 @@ final class ViewTreeTests: XCTestCase {
         XCTAssertEqual(texts.count, 1)
         XCTAssertNotEqual(texts.first?["text"] as? String, "Private")
     }
+
+    /// Presented content is drawn by UIKit apart from the screen and is not
+    /// captured; the capture says so with an unchecked note, so the comparison
+    /// does not pass the screen without someone looking at that content.
+    func testPresentedSheetIsNoted() throws {
+        func notes(_ view: some View) throws -> [String] {
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: out) }
+            try Twinshot.capture(size: CGSize(width: 402, height: 600), to: out) { view }
+            let data = try Data(contentsOf: out.appendingPathComponent("capture.json"))
+            let capture = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let notes = try XCTUnwrap(capture["notes"] as? [[String: String]])
+            XCTAssertEqual(notes.map { $0["kind"] }, notes.map { _ in "unchecked" })
+            return notes.compactMap { $0["message"] }
+        }
+        let sheet = "the preview presents a sheet; presented content is not captured, only the screen under it; preview that content directly to compare it"
+        XCTAssertEqual(try notes(Color.white.sheet(isPresented: .constant(true)) { Text("Help") }), [sheet])
+        XCTAssertEqual(try notes(Color.white.sheet(isPresented: .constant(true)) { Text("Help").presentationDetents([.medium]) }), [sheet])
+        XCTAssertEqual(try notes(Color.white.fullScreenCover(isPresented: .constant(true)) { Text("Help") }).count, 1)
+        XCTAssertEqual(try notes(Color.white.alert("Help", isPresented: .constant(true)) {}).count, 1)
+        XCTAssertEqual(try notes(Color.white.sheet(isPresented: .constant(false)) { Text("Help") }), [])
+        XCTAssertEqual(try notes(Text("Help")), [])
+    }
 }

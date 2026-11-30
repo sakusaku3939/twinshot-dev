@@ -1,4 +1,4 @@
-# Approves the findings someone ticks in the comment of twinshot-comment-approve.yml: records them with
+# Approves the findings and unchecked notes (parts not compared) someone ticks in the comment of twinshot-comment-approve.yml: records them with
 # `twinshot approve`, commits the approvals to the pull request's branch, compares again and updates the
 # comment. Only people with write access can approve; ticks by others and by bots are ignored, and so are
 # ticks in a comment that a later push has made outdated.
@@ -101,7 +101,7 @@ jobs:
           git add twinshot-approvals
           if ! git diff --cached --quiet; then
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit --quiet -m "twinshot: approve ${#ids[@]} finding(s) (by @$SENDER)"
+              commit --quiet -m "twinshot: approve ${#ids[@]} finding(s) or note(s) (by @$SENDER)"
             git push --quiet
           fi
           code=0

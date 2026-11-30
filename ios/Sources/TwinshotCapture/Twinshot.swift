@@ -14,7 +14,7 @@ import UIKit
 ///   them. Gauges, which SwiftUI draws itself, come from the debug trees.
 @MainActor
 public enum Twinshot {
-    public static let schema = "twinshot/capture@4"
+    public static let schema = "twinshot/capture@5"
 
     /// Renderings taller or wider than this many pixels come out blank
     /// (3200pt at 3x did, 2600pt did not), so they are refused.
@@ -59,7 +59,11 @@ public enum Twinshot {
         var controls: [[String: Any]] = []
         var text: [[String: Any]] = []
         var components: [[String: Any]] = []
+        var notes: [[String: Any]] = []
         let image = try render(content(), size: size, scale: scale) { root in
+            if let presented = root.window?.rootViewController?.presentedViewController {
+                notes.append(["kind": "unchecked", "message": presentationNote(presented)])
+            }
             collectControls(root, in: root, into: &controls)
             let tree = try ViewTree.read(root)
             (text, components) = (tree.text, tree.components)
@@ -83,9 +87,18 @@ public enum Twinshot {
             "screenshot": "screenshot.png",
             "elements": text + controls,
             "components": components,
+            "notes": notes,
         ]
         let data = try JSONSerialization.data(withJSONObject: capture, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: directory.appendingPathComponent("capture.json"))
+    }
+
+    /// What the screen presents (`.sheet`, `.fullScreenCover`, `.alert`) is
+    /// a separate view controller, laid out and drawn by UIKit apart from the
+    /// screen; only the screen under it is captured.
+    static func presentationNote(_ presented: UIViewController) -> String {
+        let what = presented.sheetPresentationController != nil ? "a sheet" : "a view over the screen"
+        return "the preview presents \(what); presented content is not captured, only the screen under it; preview that content directly to compare it"
     }
 
     static func render<Content: View>(

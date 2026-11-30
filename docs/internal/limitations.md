@@ -39,6 +39,7 @@
 - 比べるのは、ほかの設定を持たない1つの状態のプレビューだけです。ダークモード、文字倍率、画面サイズなどのプレビューの設定とSwiftUIのtraitsは反映しません。
 - Androidでは、`@Twinshot`を付けた関数の`@Preview`のうち、`widthDp`、`heightDp`、`uiMode`、`fontScale`、`locale`、`device`のないものを描画します。そうした`@Preview`がちょうど1つでなければエラーです。
 - iOSでは、画面名を付けたプレビューにtraitsがあるとエラーです。
+- iOSでは、プレビューが`.sheet`、`.fullScreenCover`、`.alert`で表示した中身は写りません。表示した画面はUIKitの別のビューコントローラーとして、画面とは別の階層に置かれます。アプリをホストにしたテストでは、ウィンドウごと描けば写りますが、位置（大きいシートは上端から62pt下）、角丸、背後の暗さ、`presentationDetents([.medium])`の浮いたシートの余白はOSが決めるので、中身をその場に描くAndroidのプレビューとは比べられません。ホストのないテストでは、表示がウィンドウに載りません。表示しているかどうかは公開APIの`presentedViewController`で調べ、キャプチャの`notes`に比べなかった範囲（`kind: unchecked`）として書きます。その画面は承認するまで合格にしません。確認したのはiOS 26.5です。
 - iOSのフォントの置き換えは、SwiftUIがフォントを作るCoreTextの`CTFontCreateWithFontDescriptor`を、`TwinshotFonts`が差し替えて行います（dyldのinterpose）。差し替えは起動時に読み込むライブラリにしか効かないので、`DYLD_INSERT_LIBRARIES`で読み込みます。xcodebuildで`TEST_RUNNER_DYLD_INSERT_LIBRARIES`を渡すときは、`__CURRENT_VALUE__:`で既存の値に追加します。上書きすると、Xcodeがテストを読み込むための値が消え、テストが起動しません。SwiftUIが別の関数でフォントを作るようになると、置き換えが効かなくなります。
 - フォントの太さは、Medium以下をRegular、SemiboldをSemiBold、Bold以上をBoldに置き換えます。Androidでテスト用フォントの太さが選ばれる規則と同じです。斜体は、Androidと同じく0.25の傾きで合成します。
 - Androidのフォントの置き換えは、Composeの`FontFamily.Resolver`をJVMのプロキシで実装しています。Kotlinからは継承できない（sealed）インターフェースのため、Composeの更新で動かなくなる可能性があります。

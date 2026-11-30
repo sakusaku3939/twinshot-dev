@@ -10,13 +10,15 @@ description: twinshotの比較結果を読み、AndroidとiOSで移植した画�
 ## 進め方
 
 1. 両側のキャプチャテストを実行し、`twinshot compare <基準> <比較対象> --screen <画面>`で比べる。
-2. 出力先の`report.json`で、画面ごとの`findings`と`notes`を読む。差分ごとの画像`findings/<id>.png`で、該当箇所の基準と比較対象を見比べる。
+2. 出力先の`report.json`で、画面ごとの`status`、`findings`、`notes`を読む。差分ごとの画像`findings/<id>.png`で、該当箇所の基準と比較対象を見比べる。
 3. 下の順番で、比較対象のコードを直す。
-4. 比較対象のキャプチャを撮り直して比べ直し、`passed`がtrueになるまで繰り返す。
+4. 比較対象のキャプチャを撮り直して比べ直し、`status`が`pass`になるまで繰り返す。`unverified`は合格ではありません（[notesの扱い](#notesの扱い)）。
 
 基準側のコード、キャプチャテストの対象、`twinshot.toml`の許容値は、比べる前提です。差分を解消するときは、比較対象の見た目を基準に合わせます。
 
 画面は、両OSのプレビューに付けた画面名（Android`@Twinshot("<画面>")`、iOS`.twinshot("<画面>")`）で対応付きます。移植先に画面を作るときは、移植元と同じ画面名を付けたプレビューを作ります。
+
+iOSでは、プレビューが`.sheet`（`presentationDetents`付きを含む）や`.fullScreenCover`で表示した中身はキャプチャに写りません。シートの中身を比べる画面は、`.sheet`で包まず、中身のビュー（例：`NotificationHelpSheet()`）を直接プレビューに書きます。
 
 ## 差分の読み方
 
@@ -59,7 +61,16 @@ description: twinshotの比較結果を読み、AndroidとiOSで移植した画�
 
 ## notesの扱い
 
-`notes`は判定に影響しない記録です。次の2つは確かめます。
+注記の`kind`は2種類です。
+
+- `unchecked`：比べなかった範囲です。差分がなくても、画面の`status`は`unverified`になり、合格ではありません。比べられる形に直すか、人に報告します。自分で承認してはいけません。承認は、人がその範囲を確かめたときに、人の指示で行います。
+- `info`：判定に影響しない記録です。
+
+`unchecked`の注記：
+
+- `in the target: the preview presents a sheet; presented content is not captured`：比較対象のプレビューがシートを表示しており、その中身は写っていません。比較対象が空の画面として差分が出るのはこのためです。差分を直す前に、プレビューをシートの中身を直接描く形に書き換えます。`in the base:`で出たときは、基準側のプレビューの問題として人に報告します。
+
+`info`の注記のうち、次の2つは確かめます。
 
 - `is not visible in the ... (covered); not compared`：覆われているとして比べなかった文字です。比較対象の画面で、本当に隠れるべき文字かを確かめます。
 - `no glyphs stand out from the background`：背景との差が小さく、文字の見た目は比べていません（文字列は比べています）。

@@ -80,9 +80,10 @@ class CliTest {
         val e = assertFailsWith<IllegalArgumentException> { Capture.load(path) }
         assertTrue("must include a string" in e.message.orEmpty(), e.message)
         path.writeText(original)
-        path.writeText(path.readText().replace("twinshot/capture@4", "twinshot/capture@3"))
+        path.writeText(path.readText().replace("twinshot/capture@5", "twinshot/capture@4"))
         val error = assertFailsWith<IllegalArgumentException> { Capture.load(path) }
-        assertTrue("unsupported schema" in error.message.orEmpty())
+        assertTrue("capture format 'twinshot/capture@4' is not 'twinshot/capture@5'" in error.message.orEmpty(), error.message)
+        assertTrue("capture both sides again" in error.message.orEmpty(), error.message)
     }
 
     @Test
@@ -164,6 +165,49 @@ class CliTest {
         val after = kotlinx.serialization.json.Json.parseToJsonElement(File(out, "report.json").readText()).jsonObject
             .getValue("screens").jsonArray[0].jsonObject.getValue("findings").jsonArray.map { it.jsonObject }
         assertEquals(listOf(chosen), after.filter { it["approved"]?.jsonPrimitive?.content == "true" }.map { it.getValue("id").jsonPrimitive.content })
+    }
+
+    @Test
+    fun unverifiedScreenExitsWithOneUntilItsNoteIsApproved() {
+        // Corpus 115: the screens match, but the target's capture left out a presented sheet.
+        val dir = Fixtures.tempDir()
+        val a = File(dir, "a")
+        val b = File(dir, "b")
+        Fixtures.copy(Fixtures.base("115"), a, "help")
+        Fixtures.copy(Fixtures.target("115"), b, "help")
+        val out = File(dir, "out")
+        val (code, printed) = output { runCli(listOf("compare", a.path, b.path, "--out", out.path, "--html")) }
+        assertEquals(1, code)
+        assertTrue("UNVERIFIED help: 0 finding(s), 1 not compared" in printed, printed)
+        assertTrue("  [unchecked] in the target: the preview presents a sheet" in printed, printed)
+        val report = kotlinx.serialization.json.Json.parseToJsonElement(File(out, "report.json").readText()).jsonObject
+        assertEquals("unverified", report.getValue("status").jsonPrimitive.content)
+        assertEquals("false", report.getValue("passed").jsonPrimitive.content)
+        val screen = report.getValue("screens").jsonArray[0].jsonObject
+        assertEquals("unverified", screen.getValue("status").jsonPrimitive.content)
+        val note = screen.getValue("notes").jsonArray.single().jsonObject
+        assertEquals("unchecked", note.getValue("kind").jsonPrimitive.content)
+        val page = File(out, "report.html").readText()
+        assertTrue("<span class=\"status unverified\">UNVERIFIED</span>" in page, page)
+
+        val approvals = File(dir, "approvals")
+        val id = note.getValue("id").jsonPrimitive.content
+        assertEquals(0, runCli(listOf("approve", a.path, b.path, "--approvals", approvals.path, "--reason", "the sheet is checked by hand", "--finding", id)))
+        val (after, again) = output { runCli(listOf("compare", a.path, b.path, "--out", out.path, "--approvals", approvals.path)) }
+        assertEquals(0, after, again)
+        assertTrue("PASS help: 0 finding(s), 1 approved" in again, again)
+        val approved = kotlinx.serialization.json.Json.parseToJsonElement(File(out, "report.json").readText()).jsonObject
+        assertEquals("pass", approved.getValue("status").jsonPrimitive.content)
+    }
+
+    @Test
+    fun infoNotesDoNotAffectTheResult() {
+        // Corpus 057: text with no glyphs on either side is noted; the screens match.
+        val (a, b) = pair("screen", case = "057")
+        val out = File(a.parentFile, "out")
+        val (code, printed) = output { runCli(listOf("compare", a.path, b.path, "--out", out.path)) }
+        assertEquals(0, code, printed)
+        assertTrue("PASS screen:" in printed && "  note: " in printed, printed)
     }
 
     @Test

@@ -8,6 +8,7 @@
   "min_cluster_area": 6.0
  },
  "passed": false,
+ "status": "fail",
  "coverage": {
   "compared": 0.9701,
   "text": 0.0112,
@@ -35,6 +36,9 @@
   }
  ],
  "notes": [
-  "text at (15, 113) 45x16: no glyphs stand out from the background by ΔE 20 on either side; drawn style not checked (wording checked)"
+  {
+   "kind": "info",
+   "message": "text at (15, 113) 45x16: no glyphs stand out from the background by ΔE 20 on either side; drawn style not checked (wording checked)"
+  }
  ]
 }

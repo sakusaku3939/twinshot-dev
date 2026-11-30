@@ -1,0 +1,106 @@
+{
+ "test": "iOS preview presenting a sheet: the target is empty, and its capture note explains why",
+ "tolerance": {
+  "position": 2.0,
+  "text_position": 1.0,
+  "size": 2.0,
+  "color_delta_e": 3.0,
+  "min_cluster_area": 6.0
+ },
+ "passed": false,
+ "status": "fail",
+ "coverage": {
+  "compared": 0.9701,
+  "text": 0.0112,
+  "native": 0.0187
+ },
+ "findings": [
+  {
+   "check": "pixels",
+   "label": "area at (16, 16) 168x80",
+   "message": "area at (16, 16) 168x80 differs over 13395 dp² (#1A73E8 → #F4F5FA)",
+   "base": [
+    16.0,
+    16.0,
+    168.33,
+    80.33
+   ],
+   "target": [
+    16.0,
+    16.0,
+    168.33,
+    80.33
+   ],
+   "area": 13395.2,
+   "base_color": "#1A73E8",
+   "target_color": "#F4F5FA"
+  },
+  {
+   "check": "pixels",
+   "label": "area at (16, 160) 40x40",
+   "message": "area at (16, 160) 40x40 differs over 1277 dp² (#E8710A → #F4F5FA)",
+   "base": [
+    16.0,
+    160.0,
+    40.33,
+    40.33
+   ],
+   "target": [
+    16.0,
+    160.0,
+    40.33,
+    40.33
+   ],
+   "area": 1277.4,
+   "base_color": "#E8710A",
+   "target_color": "#F4F5FA"
+  },
+  {
+   "check": "text_content",
+   "label": "text at (15, 113) 45x16",
+   "message": "text at (15, 113) 45x16 says '' instead of 'Hello'",
+   "base": [
+    15.0,
+    113.0,
+    45.0,
+    16.0
+   ],
+   "target": [
+    15.0,
+    113.0,
+    45.0,
+    16.0
+   ],
+   "expected": "Hello",
+   "actual": ""
+  },
+  {
+   "check": "text_missing",
+   "label": "text at (15, 113) 45x16",
+   "message": "text at (15, 113) 45x16 is not drawn in the target",
+   "base": [
+    17.67,
+    114.0,
+    40.0,
+    14.0
+   ]
+  },
+  {
+   "check": "control_missing",
+   "label": "switch",
+   "message": "switch is not in the target",
+   "base": [
+    140.0,
+    168.0,
+    44.0,
+    24.0
+   ]
+  }
+ ],
+ "notes": [
+  {
+   "kind": "unchecked",
+   "message": "in the target: the preview presents a sheet; presented content is not captured, only the screen under it; preview that content directly to compare it"
+  }
+ ]
+}

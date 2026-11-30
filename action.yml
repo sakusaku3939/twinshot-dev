@@ -23,8 +23,11 @@ inputs:
 
 outputs:
   passed:
-    description: "\"true\" when every finding is approved and no screen is missing."
+    description: "\"true\" when every screen passes: every finding and every part not compared (unchecked note) is approved, and no screen is missing."
     value: ${{ steps.compare.outputs.passed }}
+  status:
+    description: "\"pass\", \"fail\" (open findings or missing screens) or \"unverified\" (no open findings, but parts of screens were not compared)."
+    value: ${{ steps.compare.outputs.status }}
   report:
     description: Path of report.json, for the steps that publish the result (see examples/ci).
     value: ${{ steps.compare.outputs.report }}
@@ -32,7 +35,7 @@ outputs:
     description: URL of the uploaded report artifact.
     value: ${{ steps.upload.outputs.artifact-url }}
 
-# Differences do not fail the step: how they are shown (a pull request
+# Differences and parts not compared do not fail the step: how they are shown (a pull request
 # comment, a branch, GitHub Pages) is up to the workflow; examples/ci has
 # several. Only errors fail it: bad input or the tool failing (exit code 2).
 runs:
@@ -70,6 +73,7 @@ runs:
           echo "::error title=twinshot::twinshot could not compare the screens (exit code $code)"
           exit $code
         fi
+        echo "status=$(jq -r .status "$OUT/report.json")" >> "$GITHUB_OUTPUT"
     - name: Upload report
       id: upload
       # Also after an error: what was written helps to find it.

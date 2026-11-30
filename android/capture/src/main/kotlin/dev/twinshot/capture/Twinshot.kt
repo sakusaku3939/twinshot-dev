@@ -44,7 +44,7 @@ import kotlin.math.absoluteValue
  */
 @OptIn(UiToolingDataApi::class)
 internal object Twinshot {
-    const val SCHEMA = "twinshot/capture@4"
+    const val SCHEMA = "twinshot/capture@5"
 
     fun capture(
         rule: AndroidComposeTestRule<*, out ComponentActivity>,
@@ -183,6 +183,7 @@ internal object Twinshot {
                 (info.modifier as? InspectableValue)?.inspectableElements.orEmpty().any { it.name == "alpha" && it.value == 0f }
             }
         }
+
     /** Every text the semantics tree says is drawn, controls' included, with its frame in dp. */
     private fun drawnText(node: SemanticsNode, density: Float): List<Pair<String, FloatArray>> {
         val b = node.boundsInRoot
