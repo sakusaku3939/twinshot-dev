@@ -13,6 +13,7 @@ import androidx.compose.ui.tooling.data.Group
 import androidx.compose.ui.tooling.data.UiToolingDataApi
 import androidx.compose.ui.tooling.data.asTree
 import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.platform.InspectableValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -49,6 +50,7 @@ internal object Twinshot {
         rule: AndroidComposeTestRule<*, out ComponentActivity>,
         directory: File,
         sources: File? = null,
+        glyphs: TestFontGlyphs? = null,
         content: @Composable () -> Unit,
     ) {
         val tables = mutableSetOf<CompositionData>()
@@ -58,6 +60,9 @@ internal object Twinshot {
             CompositionLocalProvider(LocalInspectionTables provides tables, content = content)
         }
         rule.waitForIdle()
+        val root = rule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+        val density = rule.density.density
+        glyphs?.check(drawnText(root, density))
         directory.mkdirs()
         // Drawn directly rather than with captureToImage, which waits for a
         // window redraw that Robolectric never delivers.
@@ -76,8 +81,6 @@ internal object Twinshot {
         }
         File(directory, "screenshot.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
-        val root = rule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
-        val density = rule.density.density
         // Composition bounds are in window coordinates; the screenshot starts at the content view.
         val origin = IntArray(2)
         rule.runOnUiThread { rule.activity.findViewById<View>(android.R.id.content).getLocationInWindow(origin) }
@@ -169,15 +172,39 @@ internal object Twinshot {
             inner[0] + inner[2] <= outer[0] + outer[2] + slack && inner[1] + inner[3] <= outer[1] + outer[3] + slack
     }
 
+    /**
+     * Whether a graphics layer with alpha 0 (`Modifier.alpha(0f)`) on the node
+     * or an ancestor keeps it from being drawn, from the modifiers' inspector
+     * values (the data Layout Inspector uses).
+     */
+    private fun isTransparent(node: SemanticsNode): Boolean =
+        generateSequence(node.layoutInfo) { it.parentInfo }.any { layout ->
+            layout.getModifierInfo().any { info ->
+                (info.modifier as? InspectableValue)?.inspectableElements.orEmpty().any { it.name == "alpha" && it.value == 0f }
+            }
+        }
+
+    /** Every text the semantics tree says is drawn, controls' included, with its frame in dp. */
+    private fun drawnText(node: SemanticsNode, density: Float): List<Pair<String, FloatArray>> {
+        val b = node.boundsInRoot
+        val frame = floatArrayOf(b.left / density, b.top / density, b.width / density, b.height / density)
+        val texts = listOfNotNull(
+            node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text },
+            node.config.getOrNull(SemanticsProperties.EditableText)?.text,
+        ).filter { it.isNotEmpty() }.map { it to frame }
+        return texts + node.children.flatMap { drawnText(it, density) }
+    }
+
     private fun collect(node: SemanticsNode, density: Float, out: JSONArray) {
-        val kind = kindOf(node)
-        if (kind != null) {
+        val kind = kindOf(node)?.takeUnless { it == "text" && isTransparent(node) }
+        val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }?.takeIf { it.isNotEmpty() }
+        // Text without a string draws nothing, so it is not a text element.
+        if (kind != null && (kind != "text" || text != null)) {
             val b = node.boundsInRoot
             val element = JSONObject()
                 .put("kind", kind)
                 .put("frame", JSONArray().put(b.left / density).put(b.top / density).put(b.width / density).put(b.height / density))
-            node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }?.takeIf { it.isNotEmpty() }
-                ?.let { element.put("text", it) }
+            text?.let { element.put("text", it) }
             out.put(element)
             // Controls are recorded as one element; their parts are the platform's.
             if (kind != "text") return

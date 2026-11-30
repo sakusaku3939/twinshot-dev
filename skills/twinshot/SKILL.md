@@ -46,6 +46,7 @@ iOSでは、プレビューが`.sheet`（`presentationDetents`付きを含む）
 ## 文字の描画
 
 - 両OSとも、すべてのフォント指定がテスト用フォントに置き換わります。
+- 描かれる文字にテスト用フォントにない文字があると、キャプチャテストはその画面でエラーになります（`has no glyph for: "設" (U+8A2D) ... in text "..." at (x, y)`）。日本語なら、エラーの指示どおり`fonts/make_test_fonts.py --japanese`で作った`fonts/japanese`をフォントのディレクトリ（Android`twinshot.fonts`、iOS`TWINSHOT_FONTS`）に指定して撮り直します。絵文字など、どのテスト用フォントにもない文字は、人に報告します。
 - 文字サイズは整数にします。端数があると、行が下へ進むほどずれが積み重なります。
 
 ## 人に判断を返すもの
