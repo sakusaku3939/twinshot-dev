@@ -109,8 +109,9 @@ enum ViewTree {
 
     /// SwiftUI serializes resolved NSAttributedString values as their description:
     /// text{\n attributes\n} for each styled run. Preserve the text of every run.
+    /// Attribute keys are sorted, so a run may start with a non-NS key such as CTTracking.
     static func plainText(_ description: String) throws -> String {
-        let pattern = try NSRegularExpression(pattern: #"(?s)(.*?)\{\n(?=    NS).*?\n\}"#)
+        let pattern = try NSRegularExpression(pattern: #"(?s)(.*?)\{\n(?=    [A-Za-z_][A-Za-z0-9_]* = ).*?\n\}"#)
         let range = NSRange(description.startIndex..., in: description)
         let matches = pattern.matches(in: description, range: range)
         var end = 0, result = ""
