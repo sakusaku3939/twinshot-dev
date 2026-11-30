@@ -1,5 +1,5 @@
 {
- "schema": "twinshot/capture@4",
+ "schema": "twinshot/capture@5",
  "platform": "ios",
  "scale": 3.0,
  "size": [
@@ -10,6 +10,9 @@
  "elements": [],
  "components": [],
  "notes": [
-  "the preview presents a sheet; presented content is not captured, only the screen under it; preview that content directly to compare it"
+  {
+   "kind": "unchecked",
+   "message": "the preview presents a sheet; presented content is not captured, only the screen under it; preview that content directly to compare it"
+  }
  ]
 }

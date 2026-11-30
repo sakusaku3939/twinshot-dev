@@ -28,7 +28,7 @@ import java.io.IOException
  * element frames with their visible strings. All geometry is in logical units
  * (dp on Android, pt on iOS); `scale` converts logical units to screenshot pixels.
  */
-const val SCHEMA = "twinshot/capture@4"
+const val SCHEMA = "twinshot/capture@5"
 
 /** What an element is. Platform controls look like their platform: only their position is compared. */
 enum class Kind(val id: String, val native: Boolean) {
@@ -75,6 +75,31 @@ object RectAsList : KSerializer<Rect> {
 
 data class Element(val kind: Kind, val frame: Rect, val text: String? = null)
 
+/** What a note says: part of the screen was not compared, or only a record. */
+@Serializable
+enum class NoteKind {
+    /** Part of the screen was not compared: the screen is unverified until the note is approved. */
+    @SerialName("unchecked") UNCHECKED,
+    /** A record of how something was compared; it does not affect the result. */
+    @SerialName("info") INFO,
+    ;
+
+    val id: String get() = serializer().descriptor.getElementName(ordinal)
+}
+
+/**
+ * A note on a screen, written by the capture (`capture.json`) or by the comparison. An [NoteKind.UNCHECKED]
+ * note gets an [id] and is approved like a finding; until then the screen is unverified, not passed.
+ */
+@Serializable
+class Note(
+    val kind: NoteKind,
+    val message: String,
+    var approved: Boolean = false,
+    /** Short and stable for the same note: from the screen and the message. Selects notes to approve. */
+    var id: String? = null,
+)
+
 /** A composable or view called from the app's code, for naming findings. */
 @Serializable
 data class Component(val name: String, val source: String, val frame: Rect, val path: List<String> = emptyList()) {
@@ -95,14 +120,14 @@ data class Capture(
     val screenshot: File,
     val elements: List<Element> = emptyList(),
     val components: List<Component> = emptyList(),
-    /** What the capture knows it left out (a presented sheet), for the report to explain. */
-    val notes: List<String> = emptyList(),
+    /** What the capture knows about itself, such as content it left out (a presented sheet). */
+    val notes: List<Note> = emptyList(),
 ) {
     fun save(directory: File): File {
         directory.mkdirs()
         val data = CaptureJson(
             SCHEMA, platform, scale, listOf(size.width, size.height), screenshot.name,
-            elements.map { ElementJson(it.kind.id, it.frame, it.text) }, components, notes,
+            elements.map { ElementJson(it.kind.id, it.frame, it.text) }, components, notes.map { NoteJson(it.kind, it.message) },
         )
         return File(directory, "capture.json").apply { writeText(PRETTY.encodeToString(CaptureJson.serializer(), data) + "\n") }
     }
@@ -119,7 +144,10 @@ data class Capture(
             val schema = tree["schema"]
             if ((schema as? JsonPrimitive)?.takeIf { it.isString }?.content != SCHEMA) {
                 val shown = (schema as? JsonPrimitive)?.let { if (it.isString) Py.repr(it.content) else it.content } ?: "None"
-                throw IllegalArgumentException("$jsonPath: unsupported schema $shown, expected ${Py.repr(SCHEMA)}")
+                throw IllegalArgumentException(
+                    "$jsonPath: capture format $shown is not ${Py.repr(SCHEMA)}, the version this twinshot reads; " +
+                        "capture both sides again with the capture library of the same twinshot version",
+                )
             }
             val data = try {
                 LENIENT.decodeFromJsonElement(CaptureJson.serializer(), tree)
@@ -132,13 +160,19 @@ data class Capture(
                 if (kind == Kind.TEXT && e.text == null) throw IllegalArgumentException("text elements must include a string")
                 Element(kind, e.frame, e.text)
             }
-            return Capture(dir.name, data.platform, data.scale, Size(data.size[0], data.size[1]), File(dir, data.screenshot), elements, data.components, data.notes)
+            return Capture(
+                dir.name, data.platform, data.scale, Size(data.size[0], data.size[1]), File(dir, data.screenshot), elements, data.components,
+                data.notes.map { Note(it.kind, it.message) },
+            )
         }
     }
 }
 
 @Serializable
 private data class ElementJson(val kind: String, val frame: Rect, val text: String? = null)
+
+@Serializable
+private data class NoteJson(val kind: NoteKind, val message: String)
 
 @Serializable
 private data class CaptureJson(
@@ -149,7 +183,7 @@ private data class CaptureJson(
     val screenshot: String,
     val elements: List<ElementJson> = emptyList(),
     @SerialName("components") val components: List<Component> = emptyList(),
-    val notes: List<String> = emptyList(),
+    val notes: List<NoteJson> = emptyList(),
 )
 
 /** Captures under [path]: the directory itself, or one per subdirectory (sorted by name). */

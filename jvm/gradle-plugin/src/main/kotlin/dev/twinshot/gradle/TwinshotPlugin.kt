@@ -35,7 +35,7 @@ abstract class TwinshotExtension {
     abstract val screens: ListProperty<String>
 }
 
-/** Runs `twinshot compare`; fails when findings are open or screens are missing. */
+/** Runs `twinshot compare`; fails when findings are open, parts of screens were not compared, or screens are missing. */
 @DisableCachingByDefault(because = "It fails on open findings, and the report is written either way")
 abstract class TwinshotCompare : JavaExec() {
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -98,7 +98,7 @@ class TwinshotPlugin : Plugin<Project> {
         }
         project.tasks.register("twinshotCompare", TwinshotCompare::class.java) { task ->
             task.group = "verification"
-            task.description = "Compares the target screen captures with the base captures (fails on open findings)."
+            task.description = "Compares the target screen captures with the base captures (fails unless every screen passes)."
             task.classpath = classpath
             task.base.convention(extension.base)
             task.target.convention(extension.target)

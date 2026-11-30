@@ -25,7 +25,7 @@ twinshot {
 }
 ```
 
-`./gradlew twinshotCompare`で比べ、結果を`build/twinshot/`に書き出します。未承認の差分があるとタスクは失敗します。ほかに`config`、`out`、`html`（既定はtrue）、`screens`を指定できます。
+`./gradlew twinshotCompare`で比べ、結果を`build/twinshot/`に書き出します。合格でない画面（未承認の差分がある、または比べなかった範囲がある）があるとタスクは失敗します。ほかに`config`、`out`、`html`（既定はtrue）、`screens`を指定できます。
 
 ### コマンド
 
@@ -92,11 +92,14 @@ iOSでは、プレビューが`.sheet`（`presentationDetents`付きを含む）
 }
 ```
 
-プレビューがシートなどを表示していると、`twinshot compare`は差分とは別に、その側の注記（`notes`）を出します。
+プレビューがシートなどを表示していると、`twinshot compare`は、その側の「比べなかった範囲」の注記（`kind: unchecked`）を出します。差分がなくても、その画面は合格ではなく`UNVERIFIED`になり、終了コードは1です。
 
 ```
-note: in the target: the preview presents a sheet; presented content is not captured, only the screen under it; preview that content directly to compare it
+UNVERIFIED notification-help: 0 finding(s), 1 not compared, 97% pixel-compared (text 1%, controls 2%)
+  [unchecked] in the target: the preview presents a sheet; presented content is not captured, only the screen under it; preview that content directly to compare it
 ```
+
+プレビューを中身を直接描く形に直すか、中身を人が確かめたうえで[承認](#4-承認)します。
 
 ## 2. 描画
 
@@ -185,15 +188,25 @@ twinshot compare captures/android captures/ios --approvals twinshot-approvals --
 
 1つ目の引数が基準です。
 
+画面ごとに、次のどれかを表示します（`report.json`の`status`）。
+
+| 表示 | `status` | 意味 |
+|---|---|---|
+| `FAIL` | `fail` | 未承認の差分がある |
+| `UNVERIFIED` | `unverified` | 差分は見つからなかったが、比べなかった範囲（未承認の`unchecked`の注記）がある |
+| `PASS` | `pass` | 未承認の差分も、比べなかった範囲もない |
+
+比べなかった範囲は、見ていないので合格にはしません。人が確かめたら承認します。
+
 | 終了コード | 意味 |
 |---|---|
-| 0 | 未承認の差分や画面の欠落がない |
-| 1 | 未承認の差分がある、または画面が欠けている |
+| 0 | すべての画面が`PASS`で、画面の欠落がない |
+| 1 | `FAIL`か`UNVERIFIED`の画面がある、または画面が欠けている |
 | 2 | 入力の誤り、またはツールの異常終了 |
 
 出力先（既定は`twinshot-out/`）に次を書き出します。
 
-- `report.json`：画面ごとの差分（`findings`）と注記（`notes`）
+- `report.json`：全体と画面ごとの判定（`status`）、差分（`findings`）、注記（`notes`）。注記の`kind`は、比べなかった範囲が`unchecked`、判定に関係しない記録が`info`です（[注記と判定](how-it-works.md#注記と判定)）
 - `<画面>.png`：基準、比較対象、異なる画素を並べた画像。比較から外した範囲を色で示します（文字は青、OS標準のUIコンポーネントはオレンジ）。OS標準のUIコンポーネントがある側には枠と種類名（`navbar`など）を描きます
 - `findings/<id>.png`：差分ごとに、該当箇所の基準と比較対象を並べた画像
 - `report.html`（`--html`のとき）：差分と画像を1ページにまとめたもの
@@ -208,6 +221,8 @@ twinshot approve captures/android captures/ios \
 ```
 
 未承認の差分を、両側の切り出し画像と一緒に`twinshot-approvals/`に記録します。このディレクトリをコミットし、PRでレビューしてください。`--finding <id>`で差分を1件ずつ、`--check <種類>`で種類ごとに選べます。
+
+比べなかった範囲の注記（`kind: unchecked`）も、同じコマンドで承認します。承認は、その範囲を人が確かめたという記録です。注記の`id`を`--finding`に渡すか、`--check unchecked`で注記だけを選べます。承認した注記は、文言が同じあいだ合格として扱います。
 
 AIエージェントには、人が指示したときに`approve`を実行させます。承認のディレクトリは、CODEOWNERSなどで人のレビューを必須にしてください。
 

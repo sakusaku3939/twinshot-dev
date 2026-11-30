@@ -16,16 +16,18 @@ import javax.imageio.ImageIO
 data class ScreenReport(
     val name: String,
     val passed: Boolean,
+    val status: Status,
     val base: String,
     val target: String,
     val coverage: Coverage,
     val findings: List<Finding>,
-    val notes: List<String>,
+    val notes: List<Note>,
 ) {
     val openFindings: List<Finding> get() = findings.filter { !it.approved }
+    val openNotes: List<Note> get() = notes.filter { it.kind == NoteKind.UNCHECKED && !it.approved }
 
     companion object {
-        fun of(r: Result) = ScreenReport(r.name, r.passed, r.base.capture.platform, r.target.capture.platform, r.coverage(), r.findings, r.notes)
+        fun of(r: Result) = ScreenReport(r.name, r.passed, r.status, r.base.capture.platform, r.target.capture.platform, r.coverage(), r.findings, r.notes)
     }
 }
 
@@ -37,6 +39,7 @@ private data class ReportJson(
     val schema: String,
     val tool: String,
     val passed: Boolean,
+    val status: Status,
     val screens: List<ScreenReport>,
     @SerialName("missing_screens") val missingScreens: List<String>,
     @SerialName("extra_screens") val extraScreens: List<String>,
@@ -45,12 +48,18 @@ private data class ReportJson(
 
 /** The outcome of a run: the compared screens, screens only on one side, and approvals no finding used. */
 data class Run(val screens: List<ScreenReport>, val missing: List<String>, val extra: List<String>, val stale: List<Approval>) {
-    val passed: Boolean get() = screens.all { it.passed } && missing.isEmpty() && extra.isEmpty()
+    /** `fail` when a screen fails or is only on one side, else `unverified` when a screen is, else `pass`. */
+    val status: Status get() = when {
+        screens.any { it.status == Status.FAIL } || missing.isNotEmpty() || extra.isNotEmpty() -> Status.FAIL
+        screens.any { it.status == Status.UNVERIFIED } -> Status.UNVERIFIED
+        else -> Status.PASS
+    }
+    val passed: Boolean get() = status == Status.PASS
 }
 
 /** Report output: JSON for tools and agents, one annotated PNG per screen for humans, and optionally one HTML page that shows them together. */
 object Report {
-    const val SCHEMA = "twinshot/report@2"
+    const val SCHEMA = "twinshot/report@3"
     /** The version set in `jvm/gradle.properties`. */
     val VERSION: String = Properties().apply {
         Report::class.java.getResourceAsStream("version.properties").use { load(it) }
@@ -64,7 +73,7 @@ object Report {
     fun json(run: Run): String = PRETTY.encodeToString(
         ReportJson.serializer(),
         ReportJson(
-            SCHEMA, "twinshot $VERSION", run.passed, run.screens, run.missing, run.extra,
+            SCHEMA, "twinshot $VERSION", run.passed, run.status, run.screens, run.missing, run.extra,
             run.stale.map { StaleApproval(it.screen, it.check, it.label) },
         ),
     )
@@ -73,14 +82,17 @@ object Report {
         "${Py.percent(c.compared)} pixel-compared (text ${Py.percent(c.text)}, controls ${Py.percent(c.native)})"
 
     private fun counts(r: ScreenReport): String {
-        val approved = r.findings.size - r.openFindings.size
-        return "${r.openFindings.size} finding(s)" + (if (approved != 0) ", $approved approved" else "") + ", " + coverageText(r.coverage)
+        val approved = r.findings.count { it.approved } + r.notes.count { it.approved }
+        return "${r.openFindings.size} finding(s)" + (if (r.openNotes.isNotEmpty()) ", ${r.openNotes.size} not compared" else "") +
+            (if (approved != 0) ", $approved approved" else "") + ", " + coverageText(r.coverage)
     }
 
-    /** One screen's lines of the text summary. */
+    /** One screen's lines of the text summary: open findings, unchecked notes not approved, then the other notes. */
     fun summary(r: ScreenReport): List<String> =
-        listOf("${if (r.passed) "PASS" else "FAIL"} ${r.name}: ${counts(r)}") +
-            r.openFindings.map { "  [${it.check.id}] ${it.message}" } + r.notes.map { "  note: $it" }
+        listOf("${r.status.id.uppercase()} ${r.name}: ${counts(r)}") +
+            r.openFindings.map { "  [${it.check.id}] ${it.message}" } +
+            r.openNotes.map { "  [${it.kind.id}] ${it.message}" } +
+            r.notes.filter { it.kind == NoteKind.INFO }.map { "  note: ${it.message}" }
 
     /** The lines after all screens: missing and extra screens, unused approvals. */
     fun summaryEnd(run: Run): List<String> =
@@ -245,11 +257,12 @@ h1 { font-size: 20px; margin: 0 0 4px; }
 h2 { font-size: 16px; margin: 32px 0 4px; }
 .meta { color: #5f6368; margin: 0 0 8px; }
 .status { display: inline-block; padding: 0 8px; border-radius: 4px; color: #fff; font-weight: 600; }
-.pass { background: #188038; } .fail { background: #d93025; }
+.pass { background: #188038; } .fail { background: #d93025; } .unverified { background: #b06000; }
 ul { padding-left: 20px; } li { margin: 2px 0; }
 .check { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #d93025; }
 .approved { color: #5f6368; } .approved .check { color: #5f6368; }
 .note { color: #5f6368; }
+.unchecked .check { color: #b06000; }
 img { max-width: 100%; border: 1px solid #dadce0; margin-top: 8px; }
 img.finding { border: none; margin: 4px 0 12px; }
 .legend { color: #5f6368; font-size: 13px; margin: 4px 0 0; }
@@ -265,7 +278,7 @@ img.finding { border: none; margin: 4px 0 12px; }
     fun quote(s: String) = URLEncoder.encode(s, Charsets.UTF_8).replace("+", "%20").replace("%2F", "/").replace("*", "%2A").replace("%7E", "~")
 
     private fun htmlScreen(r: ScreenReport): String {
-        val status = if (r.passed) "PASS" else "FAIL"
+        val status = r.status.id.uppercase()
         val parts = mutableListOf(
             "<section id=\"${escape(r.name)}\">",
             "<h2><span class=\"status ${status.lowercase()}\">$status</span> ${escape(r.name)}</h2>",
@@ -277,7 +290,10 @@ img.finding { border: none; margin: 4px 0 12px; }
             "<li class=\"${if (it.approved) "approved" else ""}\"><span class=\"check\">[${escape(it.check.id)}]</span> " +
                 "${escape(it.message)}${if (it.approved) " (approved)" else ""}" +
                 (image?.let { path -> "<br><img class=\"finding\" src=\"${escape(path)}\" alt=\"\">" } ?: "") + "</li>"
-        } + r.notes.map { "<li class=\"note\">note: ${escape(it)}</li>" }
+        } + r.notes.filter { it.kind == NoteKind.UNCHECKED }.map {
+            "<li class=\"unchecked${if (it.approved) " approved" else ""}\"><span class=\"check\">[${it.kind.id}]</span> " +
+                "${escape(it.message)}${if (it.approved) " (approved)" else ""}</li>"
+        } + r.notes.filter { it.kind == NoteKind.INFO }.map { "<li class=\"note\">note: ${escape(it.message)}</li>" }
         if (items.isNotEmpty()) parts.add("<ul>" + items.joinToString("") + "</ul>")
         parts.add(
             "<p class=\"legend\"><span class=\"swatch text\"></span>text (not pixel-compared; checked as text) " +
@@ -290,20 +306,27 @@ img.finding { border: none; margin: 4px 0 12px; }
 
     /** One page with every screen's findings next to its PNG (same directory). */
     fun writeHtml(run: Run, outDir: File): File {
-        val status = if (run.passed) "PASS" else "FAIL"
-        val failing = run.screens.count { !it.passed } + run.missing.size + run.extra.size
+        val status = run.status.id.uppercase()
+        val failing = run.screens.count { it.status == Status.FAIL } + run.missing.size + run.extra.size
+        val unverified = run.screens.count { it.status == Status.UNVERIFIED }
         val lines = mutableListOf(
             "<!doctype html>",
             "<html lang=\"en\"><head><meta charset=\"utf-8\">",
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
             "<title>twinshot $status</title><style>$HTML_STYLE</style></head><body>",
             "<h1><span class=\"status ${status.lowercase()}\">$status</span> twinshot report</h1>",
-            "<p class=\"meta\">${run.screens.size + run.missing.size + run.extra.size} screen(s), $failing failing · twinshot $VERSION</p>",
+            "<p class=\"meta\">${run.screens.size + run.missing.size + run.extra.size} screen(s), $failing failing" +
+                (if (unverified > 0) ", $unverified unverified (not fully compared)" else "") + " · twinshot $VERSION</p>",
         )
         if (run.screens.isNotEmpty()) {
             lines.add(
                 "<ul>" + run.screens.joinToString("") {
-                    "<li><a href=\"#${escape(quote(it.name))}\">${escape(it.name)}</a>: ${if (it.passed) "PASS" else "FAIL, ${it.openFindings.size} finding(s)"}</li>"
+                    val result = when (it.status) {
+                        Status.PASS -> "PASS"
+                        Status.FAIL -> "FAIL, ${it.openFindings.size} finding(s)" + (if (it.openNotes.isNotEmpty()) ", ${it.openNotes.size} not compared" else "")
+                        Status.UNVERIFIED -> "UNVERIFIED, ${it.openNotes.size} not compared"
+                    }
+                    "<li><a href=\"#${escape(quote(it.name))}\">${escape(it.name)}</a>: $result</li>"
                 } + "</ul>",
             )
         }

@@ -49,7 +49,8 @@ final class ViewTreeTests: XCTestCase {
     }
 
     /// Presented content is drawn by UIKit apart from the screen and is not
-    /// captured; the capture says so, for the comparison to explain an empty side.
+    /// captured; the capture says so with an unchecked note, so the comparison
+    /// does not pass the screen without someone looking at that content.
     func testPresentedSheetIsNoted() throws {
         func notes(_ view: some View) throws -> [String] {
             let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -57,7 +58,9 @@ final class ViewTreeTests: XCTestCase {
             try Twinshot.capture(size: CGSize(width: 402, height: 600), to: out) { view }
             let data = try Data(contentsOf: out.appendingPathComponent("capture.json"))
             let capture = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-            return try XCTUnwrap(capture["notes"] as? [String])
+            let notes = try XCTUnwrap(capture["notes"] as? [[String: String]])
+            XCTAssertEqual(notes.map { $0["kind"] }, notes.map { _ in "unchecked" })
+            return notes.compactMap { $0["message"] }
         }
         let sheet = "the preview presents a sheet; presented content is not captured, only the screen under it; preview that content directly to compare it"
         XCTAssertEqual(try notes(Color.white.sheet(isPresented: .constant(true)) { Text("Help") }), [sheet])

@@ -43,6 +43,11 @@ import kotlin.math.round
  * lines, strings) and controls by position. Text inside a control of either
  * side belongs to that control and is not checked. Text that cannot be
  * checked is listed in notes.
+ *
+ * Notes are of two kinds. `unchecked` notes name what was not compared (what
+ * a capture left out, or a part the comparison could not check): the screen
+ * is unverified, not passed, until they are approved. `info` notes only
+ * record how something was compared.
  */
 
 /** ΔE from a text's background above which a pixel counts as glyph ink. */
@@ -177,6 +182,40 @@ fun assignIds(screen: String, findings: List<Finding>) {
     }
 }
 
+/** Gives each unchecked note of [screen] its id, as [assignIds] does for findings, from the screen and the message. */
+fun assignNoteIds(screen: String, notes: List<Note>) {
+    val seen = HashMap<String, Int>()
+    for (note in notes) {
+        if (note.kind != NoteKind.UNCHECKED) continue
+        val n = seen.getOrDefault(note.message, 0)
+        seen[note.message] = n + 1
+        val key = "$screen\u0000${note.kind.id}\u0000${note.message}" + (if (n > 0) "\u0000$n" else "")
+        note.id = java.security.MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }.take(10)
+    }
+}
+
+/**
+ * The result of a screen: `fail` while findings are open, else `unverified` while unchecked notes are open
+ * (no difference was found, but part of the screen was not compared), else `pass`.
+ */
+@Serializable
+enum class Status {
+    @SerialName("pass") PASS,
+    @SerialName("fail") FAIL,
+    @SerialName("unverified") UNVERIFIED,
+    ;
+
+    val id: String get() = serializer().descriptor.getElementName(ordinal)
+
+    companion object {
+        fun of(openFindings: List<Finding>, openNotes: List<Note>) = when {
+            openFindings.isNotEmpty() -> FAIL
+            openNotes.isNotEmpty() -> UNVERIFIED
+            else -> PASS
+        }
+    }
+}
+
 /** Shares of the screen compared as pixels, masked as text and masked as platform controls. */
 @Serializable
 data class Coverage(val compared: Double, val text: Double, val native: Double)
@@ -192,11 +231,18 @@ class Result(
     val mask: ByteArray,
     /** Logical-resolution differing pixels. */
     val diff: Mask,
-    /** Text that is masked but could not be checked. */
-    val notes: List<String> = emptyList(),
+    /** What was not compared (`unchecked`), and records of how something was compared (`info`). */
+    val notes: List<Note> = emptyList(),
 ) {
+    init {
+        assignNoteIds(name, notes)
+    }
+
     val openFindings: List<Finding> get() = findings.filter { !it.approved }
-    val passed: Boolean get() = openFindings.isEmpty()
+    /** Unchecked notes not approved: parts of the screen nobody has looked at. */
+    val openNotes: List<Note> get() = notes.filter { it.kind == NoteKind.UNCHECKED && !it.approved }
+    val status: Status get() = Status.of(openFindings, openNotes)
+    val passed: Boolean get() = status == Status.PASS
 
     fun coverage(): Coverage {
         val total = mask.size.toDouble()
@@ -336,9 +382,9 @@ fun compare(baseCapture: Capture, targetCapture: Capture, tol: Tolerance): Resul
     return if (explained.findings.isNotEmpty()) explained else judged
 }
 
-/** What each capture says it left out, such as a presented sheet. */
-private fun captureNotes(base: Side, target: Side): List<String> =
-    base.capture.notes.map { "in the base: $it" } + target.capture.notes.map { "in the target: $it" }
+/** The notes of each capture (such as a presented sheet it left out), saying which side they are from. */
+private fun captureNotes(base: Side, target: Side): List<Note> =
+    base.capture.notes.map { Note(it.kind, "in the base: ${it.message}") } + target.capture.notes.map { Note(it.kind, "in the target: ${it.message}") }
 
 /** Compare with the target's rows rearranged by [rows]; [baseMasked] is given when they are aligned. */
 private fun compareRows(name: String, base: Side, original: Side, rows: IntArray, baseMasked: Mask?, tol: Tolerance): Result {
@@ -365,13 +411,13 @@ private fun compareRows(name: String, base: Side, original: Side, rows: IntArray
     for ((side, which) in listOf(base to "base", original to "target")) {
         for (element in side.hidden) {
             val (x, y, w, h) = element.frame.rounded().map { Py.roundInt(it) }
-            notes.add("text ${Py.repr(element.text.orEmpty())} at ($x, $y) ${w}x$h is not visible in the $which (covered); not compared")
+            notes.add(Note(NoteKind.INFO, "text ${Py.repr(element.text.orEmpty())} at ($x, $y) ${w}x$h is not visible in the $which (covered); not compared"))
         }
     }
     for ((side, which) in listOf(base to "base", original to "target")) {
         for (element in side.elements) if (element.kind == Kind.TEXT && inControl(element, base, original)) {
             val (x, y, w, h) = element.frame.rounded().map { Py.roundInt(it) }
-            notes.add("text ${Py.repr(element.text.orEmpty())} at ($x, $y) ${w}x$h in the $which is inside a platform control; not compared")
+            notes.add(Note(NoteKind.INFO, "text ${Py.repr(element.text.orEmpty())} at ($x, $y) ${w}x$h in the $which is inside a platform control; not compared"))
         }
     }
     findings += text.findings
@@ -904,11 +950,11 @@ private fun ink(side: Side, region: Mask, window: Box): Ink? {
     return Ink(rect, color, lines)
 }
 
-private class TextResult(val findings: List<Finding>, val notes: List<String>)
+private class TextResult(val findings: List<Finding>, val notes: List<Note>)
 
 private fun textFindings(base: Side, target: Side, text: Mask, tol: Tolerance): TextResult {
     val findings = mutableListOf<Finding>()
-    val notes = mutableListOf<String>()
+    val notes = mutableListOf<Note>()
     val labels = label8(text)
     for ((i, part) in labels.objects().withIndex()) {
         val index = i + 1
@@ -932,7 +978,7 @@ private fun textFindings(base: Side, target: Side, text: Mask, tol: Tolerance): 
         val b = ink(target, region, window)
         when {
             a == null && b == null -> {
-                notes.add("$label: no glyphs stand out from the background by ΔE ${Py.g(INK_DELTA_E)} on either side; drawn style not checked (wording checked)")
+                notes.add(Note(NoteKind.INFO, "$label: no glyphs stand out from the background by ΔE ${Py.g(INK_DELTA_E)} on either side; drawn style not checked (wording checked)"))
                 continue
             }
             b == null -> {

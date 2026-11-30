@@ -8,6 +8,7 @@
   "min_cluster_area": 6.0
  },
  "passed": false,
+ "status": "fail",
  "coverage": {
   "compared": 0.9701,
   "text": 0.0112,
@@ -97,6 +98,9 @@
   }
  ],
  "notes": [
-  "in the target: the preview presents a sheet; presented content is not captured, only the screen under it; preview that content directly to compare it"
+  {
+   "kind": "unchecked",
+   "message": "in the target: the preview presents a sheet; presented content is not captured, only the screen under it; preview that content directly to compare it"
+  }
  ]
 }

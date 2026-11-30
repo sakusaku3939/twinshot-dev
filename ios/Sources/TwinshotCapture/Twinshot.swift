@@ -14,7 +14,7 @@ import UIKit
 ///   them. Gauges, which SwiftUI draws itself, come from the debug trees.
 @MainActor
 public enum Twinshot {
-    public static let schema = "twinshot/capture@4"
+    public static let schema = "twinshot/capture@5"
 
     /// Renderings taller or wider than this many pixels come out blank
     /// (3200pt at 3x did, 2600pt did not), so they are refused.
@@ -57,10 +57,10 @@ public enum Twinshot {
         var controls: [[String: Any]] = []
         var text: [[String: Any]] = []
         var components: [[String: Any]] = []
-        var notes: [String] = []
+        var notes: [[String: Any]] = []
         let image = try render(content(), size: size, scale: scale) { root in
             if let presented = root.window?.rootViewController?.presentedViewController {
-                notes.append(presentationNote(presented))
+                notes.append(["kind": "unchecked", "message": presentationNote(presented)])
             }
             collectControls(root, in: root, into: &controls)
             let tree = try ViewTree.read(root)
