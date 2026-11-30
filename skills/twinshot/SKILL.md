@@ -18,6 +18,8 @@ description: twinshotの比較結果を読み、AndroidとiOSで移植した画�
 
 画面は、両OSのプレビューに付けた画面名（Android`@Twinshot("<画面>")`、iOS`.twinshot("<画面>")`）で対応付きます。移植先に画面を作るときは、移植元と同じ画面名を付けたプレビューを作ります。
 
+iOSでは、プレビューが`.sheet`（`presentationDetents`付きを含む）や`.fullScreenCover`で表示した中身はキャプチャに写りません。シートの中身を比べる画面は、`.sheet`で包まず、中身のビュー（例：`NotificationHelpSheet()`）を直接プレビューに書きます。
+
 ## 差分の読み方
 
 - 座標と大きさはdp/ptで、原点は画面の左上です。`(x, y) WxH`は枠の左上と大きさです。
@@ -58,7 +60,9 @@ description: twinshotの比較結果を読み、AndroidとiOSで移植した画�
 
 ## notesの扱い
 
-`notes`は判定に影響しない記録です。次の2つは確かめます。
+`notes`は判定に影響しない記録です。次の3つは確かめます。
+
+- `in the target: the preview presents a sheet; presented content is not captured`：比較対象のプレビューがシートを表示しており、その中身は写っていません。比較対象が空の画面として差分が出るのはこのためです。差分を直す前に、プレビューをシートの中身を直接描く形に書き換えます。`in the base:`で出たときは、基準側のプレビューの問題として人に報告します。
 
 - `is not visible in the ... (covered); not compared`：覆われているとして比べなかった文字です。比較対象の画面で、本当に隠れるべき文字かを確かめます。
 - `no glyphs stand out from the background`：背景との差が小さく、文字の見た目は比べていません（文字列は比べています）。

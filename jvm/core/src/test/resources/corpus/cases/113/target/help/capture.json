@@ -1,0 +1,15 @@
+{
+ "schema": "twinshot/capture@4",
+ "platform": "ios",
+ "scale": 3.0,
+ "size": [
+  200.0,
+  320.0
+ ],
+ "screenshot": "../../../../images/0a6849f6950f5d95f82f.png",
+ "elements": [],
+ "components": [],
+ "notes": [
+  "the preview presents a sheet; presented content is not captured, only the screen under it; preview that content directly to compare it"
+ ]
+}

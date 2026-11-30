@@ -71,6 +71,33 @@ private fun ProfilePreview() { ... }
 
 文字サイズは整数にし、テストでは影を無効にしてください。
 
+### シートの中身（iOS）
+
+iOSでは、プレビューが`.sheet`（`presentationDetents`付きを含む）、`.fullScreenCover`、`.alert`で表示した中身はキャプチャに写りません。写るのは、シートを表示した元の画面だけです。シートはUIKitが画面とは別に配置して描き、その位置、角丸、背後を暗くする表示はOSが決めるため、もう一方のOSの画面と同じ位置に描けないからです。
+
+シートの中身を比べるときは、`.sheet`で包まず、中身のビューを直接プレビューに書きます。Androidのプレビューも、シートの中身を直接描く形にそろえます。
+
+```swift
+// 中身が写らない
+#Preview {
+    AlarmScreen()
+        .sheet(isPresented: .constant(true)) { NotificationHelpSheet() }
+        .twinshot("notification-help")
+}
+
+// 中身が写る
+#Preview {
+    NotificationHelpSheet()
+        .twinshot("notification-help")
+}
+```
+
+プレビューがシートなどを表示していると、`twinshot compare`は差分とは別に、その側の注記（`notes`）を出します。
+
+```
+note: in the target: the preview presents a sheet; presented content is not captured, only the screen under it; preview that content directly to compare it
+```
+
 ## 2. 描画
 
 画面名を付けたプレビューを、テストで1つずつ描画します。テストは1回書けば済み、プレビューを足しても書き足す必要はありません。

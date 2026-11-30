@@ -319,7 +319,10 @@ fun compare(baseCapture: Capture, targetCapture: Capture, tol: Tolerance): Resul
             null, null,
         )
         assignIds(baseCapture.name, listOf(finding))
-        return Result(baseCapture.name, base, target, target, listOf(finding), ByteArray(base.height * base.width), Mask(base.height, base.width))
+        return Result(
+            baseCapture.name, base, target, target, listOf(finding), ByteArray(base.height * base.width), Mask(base.height, base.width),
+            captureNotes(base, target),
+        )
     }
     // Pass/fail comes from the screens as they are. Row alignment only runs for a failing screen, to explain where vertical space differs.
     val identity = IntArray(base.rgb.height) { it }
@@ -332,6 +335,10 @@ fun compare(baseCapture: Capture, targetCapture: Capture, tol: Tolerance): Resul
     // Alignment can absorb what failed the screen (differences under 1dp at each place); then the unaligned findings are the explanation.
     return if (explained.findings.isNotEmpty()) explained else judged
 }
+
+/** What each capture says it left out, such as a presented sheet. */
+private fun captureNotes(base: Side, target: Side): List<String> =
+    base.capture.notes.map { "in the base: $it" } + target.capture.notes.map { "in the target: $it" }
 
 /** Compare with the target's rows rearranged by [rows]; [baseMasked] is given when they are aligned. */
 private fun compareRows(name: String, base: Side, original: Side, rows: IntArray, baseMasked: Mask?, tol: Tolerance): Result {
@@ -354,7 +361,7 @@ private fun compareRows(name: String, base: Side, original: Side, rows: IntArray
     if (baseMasked != null) findings += spacingFindings(base, rows, baseMasked)
     findings += pixelFindings(base, target, original, bad, strength, toLogical(excluded, scale), tol)
     val text = textFindings(base, target, masks.regions, tol)
-    val notes = text.notes.toMutableList()
+    val notes = (captureNotes(base, original) + text.notes).toMutableList()
     for ((side, which) in listOf(base to "base", original to "target")) {
         for (element in side.hidden) {
             val (x, y, w, h) = element.frame.rounded().map { Py.roundInt(it) }

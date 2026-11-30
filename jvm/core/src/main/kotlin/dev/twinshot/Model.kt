@@ -95,12 +95,14 @@ data class Capture(
     val screenshot: File,
     val elements: List<Element> = emptyList(),
     val components: List<Component> = emptyList(),
+    /** What the capture knows it left out (a presented sheet), for the report to explain. */
+    val notes: List<String> = emptyList(),
 ) {
     fun save(directory: File): File {
         directory.mkdirs()
         val data = CaptureJson(
             SCHEMA, platform, scale, listOf(size.width, size.height), screenshot.name,
-            elements.map { ElementJson(it.kind.id, it.frame, it.text) }, components,
+            elements.map { ElementJson(it.kind.id, it.frame, it.text) }, components, notes,
         )
         return File(directory, "capture.json").apply { writeText(PRETTY.encodeToString(CaptureJson.serializer(), data) + "\n") }
     }
@@ -130,7 +132,7 @@ data class Capture(
                 if (kind == Kind.TEXT && e.text == null) throw IllegalArgumentException("text elements must include a string")
                 Element(kind, e.frame, e.text)
             }
-            return Capture(dir.name, data.platform, data.scale, Size(data.size[0], data.size[1]), File(dir, data.screenshot), elements, data.components)
+            return Capture(dir.name, data.platform, data.scale, Size(data.size[0], data.size[1]), File(dir, data.screenshot), elements, data.components, data.notes)
         }
     }
 }
@@ -147,6 +149,7 @@ private data class CaptureJson(
     val screenshot: String,
     val elements: List<ElementJson> = emptyList(),
     @SerialName("components") val components: List<Component> = emptyList(),
+    val notes: List<String> = emptyList(),
 )
 
 /** Captures under [path]: the directory itself, or one per subdirectory (sorted by name). */

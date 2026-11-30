@@ -26,6 +26,7 @@
 | `size` | 論理単位での描画の大きさ。 |
 | `elements` | 文字の枠とOS標準のUIコンポーネント。順序は問いません。 |
 | `components` | 省略可。アプリのcomposableまたはSwiftUIのビュー：`name`、`source`（`File.kt:line`。iOSでは空）、`frame`、`path`（そのコンポーネントを含むアプリのcomposable）。差分に名前を付けるためだけに使います。 |
+| `notes` | 省略可。取得の時点で分かった、キャプチャに写らないものの説明（iOSのプレビューが表示したシートなど）。`twinshot compare`は、どちらの側かを添えてレポートの`notes`に写します。判定には影響しません。 |
 
 ## 要素の項目
 
