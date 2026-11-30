@@ -17,7 +17,7 @@ class ControlTextTest {
         val result = compare(base, target, Tolerance())
         assertEquals(listOf(Check.CONTROL_MISSING), result.findings.map { it.check })
         assertEquals("navbar is not in the target", result.findings.single().message)
-        assertTrue(result.notes.any { "'Hello'" in it && "inside a platform control" in it }, "${result.notes}")
+        assertTrue(result.notes.any { it.kind == NoteKind.INFO && "'Hello'" in it.message && "inside a platform control" in it.message }, result.notes.joinToString { it.message })
     }
 }
 

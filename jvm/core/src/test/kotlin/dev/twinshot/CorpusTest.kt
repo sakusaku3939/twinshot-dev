@@ -42,11 +42,11 @@ class CorpusTest {
             val base = loadScreens(File(case, "base")).values.single()
             val target = loadScreens(File(case, "target")).values.single()
             val result = compare(base, target, tol)
-            val compared = listOf("passed", "coverage", "findings", "notes")
-            // Finding ids came after the recording; the rest must match it.
+            val compared = listOf("passed", "status", "coverage", "findings", "notes")
+            // Finding and note ids came after the recording; the rest must match it.
             val encoded = PRETTY.encodeToJsonElement(ScreenReport.serializer(), ScreenReport.of(result)).jsonObject
-            val findings = JsonArray(encoded.getValue("findings").jsonArray.map { JsonObject(it.jsonObject.filterKeys { k -> k != "id" }) })
-            val actual = JsonObject((encoded + ("findings" to findings)).filterKeys { it in compared })
+            fun withoutIds(key: String) = key to JsonArray(encoded.getValue(key).jsonArray.map { JsonObject(it.jsonObject.filterKeys { k -> k != "id" }) })
+            val actual = JsonObject((encoded + withoutIds("findings") + withoutIds("notes")).filterKeys { it in compared })
             val wanted = JsonObject(expected.filterKeys { it in compared })
             val problems = differences(wanted, actual, "")
             if (problems.isNotEmpty()) failures += "${case.name} (${expected["test"]?.jsonPrimitive?.content}):\n  " + problems.take(6).joinToString("\n  ")

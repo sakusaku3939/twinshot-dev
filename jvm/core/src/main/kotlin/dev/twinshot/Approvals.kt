@@ -35,6 +35,10 @@ data class Approval(
  * both crops still render the same, so an approval never hides a later change
  * in the same area: when either side changes, the finding is reported again.
  *
+ * An unchecked note (a part of the screen that was not compared) is approved
+ * the same way, under the check `unchecked` with its message as the label and
+ * no regions or crops: it applies while the note says the same.
+ *
  * Screens are handled one at a time ([apply], [approve]); [stale] and [save]
  * conclude the run.
  */
@@ -43,7 +47,7 @@ class Approvals(private val directory: File, private val tol: Tolerance) {
     private val used = HashSet<Int>()
     private val crops = HashMap<String, Rgb>()
 
-    /** Marks the findings of [result] that a still-valid approval covers. */
+    /** Marks the findings and unchecked notes of [result] that a still-valid approval covers. */
     fun apply(result: Result) {
         val base = logicalRgb(result.base)
         val target = logicalRgb(result.target)
@@ -55,6 +59,15 @@ class Approvals(private val directory: File, private val tol: Tolerance) {
                     same(read(a.baseCrop), crop(base, finding.base)) && same(read(a.targetCrop), crop(target, finding.target))
             } ?: continue
             finding.approved = true
+            used.add(index)
+        }
+        for (note in result.notes) {
+            if (note.kind != NoteKind.UNCHECKED) continue
+            val index = approvals.indices.firstOrNull { i ->
+                val a = approvals[i]
+                i !in used && a.screen == result.name && a.check == note.kind.id && a.label == note.message
+            } ?: continue
+            note.approved = true
             used.add(index)
         }
     }
@@ -73,6 +86,13 @@ class Approvals(private val directory: File, private val tol: Tolerance) {
                 ),
             )
         }
+        return added
+    }
+
+    /** Records every open unchecked note of [result] accepted by [select]; returns them. */
+    fun approveNotes(result: Result, reason: String, select: (Note) -> Boolean): List<Note> {
+        val added = result.openNotes.filter(select)
+        for (note in added) approvals.add(Approval(result.name, note.kind.id, note.message, null, null, reason, null, null))
         return added
     }
 

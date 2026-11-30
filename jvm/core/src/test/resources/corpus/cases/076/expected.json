@@ -8,6 +8,7 @@
   "min_cluster_area": 6.0
  },
  "passed": true,
+ "status": "pass",
  "coverage": {
   "compared": 0.9701,
   "text": 0.0112,
@@ -15,6 +16,9 @@
  },
  "findings": [],
  "notes": [
-  "text 'Remove Item' at (100, 40) 60x20 is not visible in the target (covered); not compared"
+  {
+   "kind": "info",
+   "message": "text 'Remove Item' at (100, 40) 60x20 is not visible in the target (covered); not compared"
+  }
  ]
 }

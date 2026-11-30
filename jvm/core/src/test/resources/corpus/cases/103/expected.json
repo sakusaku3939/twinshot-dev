@@ -8,6 +8,7 @@
   "min_cluster_area": 6.0
  },
  "passed": true,
+ "status": "pass",
  "coverage": {
   "compared": 1.0,
   "text": 0.0,

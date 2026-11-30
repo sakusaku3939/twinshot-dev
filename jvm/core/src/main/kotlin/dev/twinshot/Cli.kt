@@ -7,9 +7,10 @@ import kotlin.system.exitProcess
 /*
  * Command line interface.
  *
- * `twinshot compare` exits 0 when every finding is approved, 1 when open
- * findings remain or screens are missing, and 2 on errors (bad input, or the
- * tool failing), so that 1 always means the screens differ. `twinshot pair`
+ * `twinshot compare` exits 0 when every screen passes, 1 when open findings
+ * remain, part of a screen was not compared (an unchecked note not approved)
+ * or screens are missing, and 2 on errors (bad input, or the tool failing), so
+ * that 1 always means the screens are not shown to match. `twinshot pair`
  * only suggests, and exits 0 unless it fails.
  */
 private val USAGE = """
@@ -21,7 +22,8 @@ commands:
   compare BASE TARGET [--screen NAME]... [--config TOML] [--approvals DIR] [--out DIR] [--html]
       compare target screens against base screens
   approve BASE TARGET --approvals DIR --reason TEXT [--screen NAME]... [--check CHECK]... [--finding ID]... [--config TOML]
-      record the current open findings (or only those of the given checks or ids) as approved differences
+      record the current open findings and unchecked notes (or only those of the given checks or ids;
+      the check of unchecked notes is "unchecked") as approved
   pair BASE TARGET
       suggest which screens that are only on one side to pair, and the screen name to mark both previews with
 
@@ -119,21 +121,27 @@ private fun approveCommand(args: Args): Int {
     val reason = requireNotNull(args.one("--reason"))
     var count = 0
     val known = HashSet<String>()
+    fun selected(check: String, id: String?) = (checks.isEmpty() || check in checks) && (ids.isEmpty() || id in ids)
     compareScreens(args, tol) { result ->
         result.findings.mapNotNullTo(known) { it.id }
+        result.notes.mapNotNullTo(known) { it.id }
         approvals.apply(result)
-        for (finding in approvals.approve(result, reason) { (checks.isEmpty() || it.check.id in checks) && (ids.isEmpty() || it.id in ids) }) {
+        for (finding in approvals.approve(result, reason) { selected(it.check.id, it.id) }) {
             println("approved ${result.name} [${finding.check.id}] ${finding.message}")
+            count++
+        }
+        for (note in approvals.approveNotes(result, reason) { selected(it.kind.id, it.id) }) {
+            println("approved ${result.name} [${note.kind.id}] ${note.message}")
             count++
         }
         ScreenReport.of(result)
     }
-    // An id that is no finding at all is a mistake (mistyped, or from another comparison): record nothing.
+    // An id that is no finding or note at all is a mistake (mistyped, or from another comparison): record nothing.
     // Ids of findings already approved are fine; they are simply not approved again.
     val unknown = ids - known
-    if (unknown.isNotEmpty()) throw IllegalArgumentException("no finding has the id(s) ${unknown.sorted().joinToString(", ")}; nothing was approved")
+    if (unknown.isNotEmpty()) throw IllegalArgumentException("no finding or unchecked note has the id(s) ${unknown.sorted().joinToString(", ")}; nothing was approved")
     approvals.save()
-    println("$count finding(s) approved in ${File(directory, Approvals.FILE)}")
+    println("$count finding(s) and unchecked note(s) approved in ${File(directory, Approvals.FILE)}")
     return 0
 }
 

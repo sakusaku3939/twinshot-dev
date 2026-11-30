@@ -43,7 +43,7 @@ import kotlin.math.absoluteValue
  */
 @OptIn(UiToolingDataApi::class)
 internal object Twinshot {
-    const val SCHEMA = "twinshot/capture@4"
+    const val SCHEMA = "twinshot/capture@5"
 
     fun capture(
         rule: AndroidComposeTestRule<*, out ComponentActivity>,
