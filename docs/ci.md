@@ -58,7 +58,7 @@ GitHub Actionsで両プラットフォームの画面を描画して比べ、結
    | Android | `twinshotOut` | `twinshotFonts` | Gradleのプロパティを、テストのシステムプロパティに渡す（[例](../examples/android/app/build.gradle.kts)） |
    | iOS | `TEST_RUNNER_TWINSHOT_OUT` | `TEST_RUNNER_TWINSHOT_FONTS` | 環境変数。テストの中では`TWINSHOT_OUT`、`TWINSHOT_FONTS`で読む |
 
-テスト用フォントとスクリプトは`examples/ci`のアクションの出力から使います。比較のアクションと同じバージョンを指定してください。
+テスト用フォントとスクリプトは`examples/ci`のアクションの出力から使います。比較のアクションと同じバージョンを指定してください。日本語のあるアプリは、描画の前に`uv run --with fonttools python "<fonts>/make_test_fonts.py" --japanese`を実行し、`<fonts>/japanese`をフォントの場所に渡します（[日本語](usage.md#1-アプリ側の準備)）。
 
 ```yaml
 - id: files  # 出力：fonts、scripts

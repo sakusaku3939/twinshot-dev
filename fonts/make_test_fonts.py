@@ -14,8 +14,11 @@ For each input this writes, next to this script:
     Exactly whole lines do not work: iOS's sum lands a rounding error above
     the whole pixel and rounds up one pixel too many.
 
-``--japanese`` downloads Noto Sans JP and writes ``NotoSansTwinshotJP-*`` the
-same way (about 6MB per weight, not committed).
+``--japanese`` downloads Noto Sans JP, adds its glyphs for the characters
+Noto Sans lacks to each test font, and writes the result to ``japanese/``
+under the same names (about 6MB per weight, not committed). Point the
+captures' font directory there: both platforms then draw Japanese with the
+test font instead of falling back to their own system fonts.
 
 The OFL allows modified versions under a different name, which this sets.
 """
@@ -72,12 +75,45 @@ def whole_pixel_lines(font: TTFont) -> None:
     os2.usWinAscent, os2.usWinDescent = ASCENT, DESCENT
 
 
-def write(source: TTFont, family: str, style: str) -> None:
+def write(source: TTFont, family: str, style: str, out: Path = HERE) -> None:
     whole_pixel_lines(source)
     rename(source, family, style)
-    path = HERE / f"{family.replace(' ', '')}-{style}.ttf"
+    path = out / f"{family.replace(' ', '')}-{style}.ttf"
     source.save(path)
     print(path)
+
+
+def with_japanese(latin: TTFont, japanese: TTFont) -> TTFont:
+    """Noto Sans with Noto Sans JP's glyphs for the characters it lacks.
+    Only the outlines and advances are copied (with the components they are
+    built from); Japanese text uses no kerning or substitutions by default."""
+    for font in (latin, japanese):
+        unhint(font)
+        scale_upem(font, UNITS)
+    cmap, jp_cmap = latin.getBestCmap(), japanese.getBestCmap()
+    glyf, hmtx, jp_glyf, jp_hmtx = latin["glyf"], latin["hmtx"], japanese["glyf"], japanese["hmtx"]
+    order = latin.getGlyphOrder()
+    copied: dict[str, str] = {}
+
+    def copy(name: str) -> str:
+        if name not in copied:
+            glyph = jp_glyf[name]
+            if glyph.isComposite():
+                for component in glyph.components:
+                    component.glyphName = copy(component.glyphName)
+            copied[name] = f"jp.{name}"
+            order.append(copied[name])
+            glyf.glyphs[copied[name]] = glyph
+            hmtx.metrics[copied[name]] = jp_hmtx.metrics[name]
+        return copied[name]
+
+    added = {code: copy(name) for code, name in jp_cmap.items() if code not in cmap}
+    latin.setGlyphOrder(order)
+    glyf.glyphOrder = order
+    for table in latin["cmap"].tables:
+        if table.isUnicode() and table.format in (4, 12):
+            table.cmap.update({code: name for code, name in added.items() if table.format == 12 or code <= 0xFFFF})
+    return latin
 
 
 def main() -> None:
@@ -90,9 +126,12 @@ def main() -> None:
         write(TTFont(source), "Noto Sans Twinshot", style)
     if args.japanese:
         data = urllib.request.urlopen(JAPANESE_URL).read()
+        out = HERE / "japanese"
+        out.mkdir(exist_ok=True)
         for style, weight in STYLES.items():
-            instance = instantiateVariableFont(TTFont(io.BytesIO(data)), {"wght": weight}, updateFontNames=True)
-            write(instance, "Noto Sans Twinshot JP", style)
+            instance = instantiateVariableFont(TTFont(io.BytesIO(data)), {"wght": weight})
+            merged = with_japanese(TTFont(HERE / "source" / f"NotoSans-{style}.ttf"), instance)
+            write(merged, "Noto Sans Twinshot", style, out)
 
 
 if __name__ == "__main__":
