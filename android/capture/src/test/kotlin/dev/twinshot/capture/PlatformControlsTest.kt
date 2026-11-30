@@ -196,6 +196,21 @@ class PlatformControlsTest {
         }
     }
 
+    /** An empty Text draws nothing, and text elements must carry a string. */
+    @Test fun emptyTextIsNotAnElement() {
+        val directory = folder.newFolder()
+        Twinshot.capture(rule, directory) {
+            Column {
+                Text("")
+                Text("Shown")
+                OutlinedTextField(value = "", onValueChange = {})
+            }
+        }
+        val elements = JSONObject(File(directory, "capture.json").readText()).getJSONArray("elements")
+        val found = List(elements.length()) { i -> elements.getJSONObject(i).let { it.getString("kind") to it.optString("text", null) } }
+        assertEquals(listOf("text" to "Shown", "textfield" to null), found)
+    }
+
     /** A composable of the app that has a Material control's name is the app's. */
     @Test fun appComposableWithMaterialName() = expect(emptyList()) { TopAppBar() }
 
