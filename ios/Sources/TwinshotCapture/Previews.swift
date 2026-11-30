@@ -46,6 +46,8 @@ extension Twinshot {
     /// TwinshotFonts (loaded with DYLD_INSERT_LIBRARIES) puts in place of the
     /// app's fonts. `wrap` puts each preview inside what the app's previews
     /// need around them (for example an environment value the screen reads).
+    /// A preview that draws characters the test font has no glyph for fails,
+    /// and nothing is written for it.
     ///
     /// With `all`, unmarked previews are captured too, named after their
     /// source location (`CartScreen.swift:12`), for `twinshot pair` to suggest
@@ -59,6 +61,8 @@ extension Twinshot {
     ) throws {
         guard let out = ProcessInfo.processInfo.environment["TWINSHOT_OUT"] else { throw PreviewError.missingEnvironment("TWINSHOT_OUT") }
         guard fontsReplaced() else { throw PreviewError.fontsNotReplaced }
+        guard let fonts = ProcessInfo.processInfo.environment["TWINSHOT_FONTS"] else { throw PreviewError.missingEnvironment("TWINSHOT_FONTS") }
+        let glyphs = try TestFontGlyphs(directory: URL(fileURLWithPath: fonts))
 
         var screens: [String: String] = [:]
         var errors: [String] = []
@@ -79,7 +83,7 @@ extension Twinshot {
                     throw PreviewError.invalidPreview(".twinshot(\"\(screen)\") also marks the preview at \(other)")
                 }
                 screens[screen] = entry.location
-                try capture(size: size, scale: scale, to: URL(fileURLWithPath: out).appendingPathComponent(screen)) {
+                try capture(size: size, scale: scale, to: URL(fileURLWithPath: out).appendingPathComponent(screen), glyphs: glyphs) {
                     wrap(view)
                 }
             } catch {

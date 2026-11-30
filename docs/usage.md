@@ -68,7 +68,16 @@ private fun ProfilePreview() { ... }
 - **外観**：端末の設定にかかわらず、ライトモードで描画します。
 - **プレビューの設定**：ダークモードや文字倍率などの設定、SwiftUIのtraitsは使いません。Androidで1つの関数に`@Preview`が複数あるときは、設定のないものを描画します。
 - **フォント**：両OSとも、すべてのフォント指定をテスト用フォントに置き換えます。アプリのフォント指定は変えなくてかまいません。
-- **日本語**：同梱のテスト用フォントには日本語の文字がありません。日本語のあるアプリは、`uv run --with fonttools python fonts/make_test_fonts.py --japanese`で日本語の文字を加えたテスト用フォントを`fonts/japanese/`に作り、このディレクトリをフォントのディレクトリ（`twinshot.fonts`、`TWINSHOT_FONTS`）に指定します。同梱のフォントのままだと、日本語は各OSのシステムフォントで描かれ、文字の大きさや行の高さの違いが差分として報告されます。
+- **日本語**：同梱のテスト用フォントには日本語の文字がありません。日本語のあるアプリは、`uv run --with fonttools python fonts/make_test_fonts.py --japanese`で日本語の文字を加えたテスト用フォントを`fonts/japanese/`に作り、このディレクトリをフォントのディレクトリ（`twinshot.fonts`、`TWINSHOT_FONTS`）に指定します。
+- **テスト用フォントにない文字**：画面に描かれる文字にテスト用フォントにない文字があると、その画面のキャプチャはエラーになり、何も書き出しません。各OSのシステムフォントで描かれ、フォントの違いだけで差分が出るためです。エラーには、文字（`"設" (U+8A2D)`）、その文字を含む文字列と位置、指定するフォントのディレクトリが出ます。
+
+  ```
+  the test font in path/to/twinshot/fonts has no glyph for:
+    "設" (U+8A2D), "定" (U+5B9A) in text "設定 1 / 3" at (16.0, 40.0)
+  for Japanese text, make the test fonts with Japanese glyphs (uv run --with fonttools python fonts/make_test_fonts.py --japanese) and set twinshot.fonts to path/to/twinshot/fonts/japanese
+  ```
+
+  日本語の文字を加えたテスト用フォントにもない文字（絵文字など）は、どのフォントのディレクトリを指定してもエラーになります。プレビューで表示する文字を、テスト用フォントにある文字にしてください。
 
 文字サイズは整数にし、テストでは影を無効にしてください。
 
