@@ -33,6 +33,15 @@ final class ViewTreeTests: XCTestCase {
         XCTAssertEqual(Set(texts.compactMap { $0["text"] as? String }), Set(strings.filter { !$0.isEmpty } + ["Hello world"]))
     }
 
+    func testEmptyTextIsNotAnElement() throws {
+        let screen = VStack { Text(""); Text(verbatim: ""); Text("Shown") }
+        var texts: [ViewTree.Object] = []
+        _ = try Twinshot.render(screen, size: CGSize(width: 402, height: 600), scale: 3) { root in
+            texts = try ViewTree.read(root).text
+        }
+        XCTAssertEqual(texts.map { $0["text"] as? String }, ["Shown"])
+    }
+
     func testUnsupportedAttributedStringFails() {
         XCTAssertThrowsError(try ViewTree.plainText("not an attributed string"))
     }

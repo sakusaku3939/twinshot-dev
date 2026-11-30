@@ -74,7 +74,10 @@ enum ViewTree {
             guard let geometry, let string = findString(attrs[1] ?? [:]) else {
                 throw Twinshot.CaptureError.invalidDebugData("text has no string or geometry")
             }
-            text.append(["kind": "text", "frame": values(geometry), "text": try plainText(string)])
+            // An empty attributed string describes itself as ""; text without a string draws nothing.
+            if !string.isEmpty {
+                text.append(["kind": "text", "frame": values(geometry), "text": try plainText(string)])
+            }
         }
         // Inside a stack the Gauge node itself is not in the tree; BaseGauge always is.
         if type.hasPrefix("BaseGauge<"), let geometry {
