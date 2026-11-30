@@ -25,6 +25,7 @@ public enum Twinshot {
         case renderFailed
         case debugDataUnavailable
         case invalidDebugData(String)
+        case missingGlyphs(String)
 
         public var description: String {
             switch self {
@@ -34,6 +35,8 @@ public enum Twinshot {
                 return "SwiftUI view-debug data is unavailable; launch tests with TEST_RUNNER_SWIFTUI_VIEW_DEBUG=287"
             case let .invalidDebugData(reason):
                 return "unsupported SwiftUI view-debug data: \(reason)"
+            case let .missingGlyphs(reason):
+                return reason
             case .renderFailed:
                 return "rendering produced no image"
             }
@@ -44,6 +47,7 @@ public enum Twinshot {
         size: CGSize,
         scale: CGFloat = 3,
         to directory: URL,
+        glyphs: TestFontGlyphs? = nil,
         @ViewBuilder content: () -> Content
     ) throws {
         guard max(size.width, size.height) * scale <= maxPixels else {
@@ -52,8 +56,6 @@ public enum Twinshot {
         guard ProcessInfo.processInfo.environment["SWIFTUI_VIEW_DEBUG"] == "287" else {
             throw CaptureError.debugDataUnavailable
         }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-
         var controls: [[String: Any]] = []
         var text: [[String: Any]] = []
         var components: [[String: Any]] = []
@@ -66,7 +68,9 @@ public enum Twinshot {
             let tree = try ViewTree.read(root)
             (text, components) = (tree.text, tree.components)
             controls += tree.controls
+            try glyphs?.check(text + TestFontGlyphs.uiKitText(root, in: root))
         }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard let png = image.pngData() else { throw CaptureError.renderFailed }
         try png.write(to: directory.appendingPathComponent("screenshot.png"))
 
